@@ -52,3 +52,10 @@ public/              Favicon e imagem Open Graph (SVG)
 Todas as informações (cases, números, depoimentos) são mockadas para fins de demonstração,
 conforme especificado no briefing. Substitua o conteúdo de `lib/data.ts` pelos dados reais
 da empresa antes de publicar em produção.
+
+## Modelos demonstrativos por nicho
+
+Páginas de demonstração para prospecção, com marca fictícia e CTA para o
+WhatsApp da CodeChain: `/modelos/pizzaria`, `/modelos/clinica`,
+`/modelos/barbearia`, `/modelos/oficina`, `/modelos/academia` e
+`/modelos/petshop`.
