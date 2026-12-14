@@ -6,14 +6,14 @@ import SectionHeader from "./SectionHeader";
 
 export default function Services() {
   return (
-    <section id="servicos" className="section-pad py-28">
+    <section id="servicos" className="section-pad py-32 sm:py-40">
       <SectionHeader
         eyebrow="Soluções"
-        title="Seis frentes. Um único objetivo: eliminar trabalho manual."
+        title="Eliminar trabalho manual. Simples assim."
         description="Cada serviço nasce de um diagnóstico real — não vendemos tecnologia, resolvemos gargalos."
       />
 
-      <div className="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-20 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
         {services.map((s, i) => (
           <motion.div
             key={s.id}
@@ -21,14 +21,14 @@ export default function Services() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.6, delay: (i % 3) * 0.08 }}
-            className="group relative flex flex-col justify-between bg-void p-8 transition-colors duration-500 hover:bg-surface-2/60"
+            className={`group relative flex min-h-[280px] flex-col justify-between overflow-hidden rounded-[2rem] border border-line-soft bg-gradient-to-b from-surface-2/70 to-surface/40 p-8 transition-all duration-500 hover:border-chain-blue/40 hover:shadow-glow sm:p-10 ${["lg:col-span-4","lg:col-span-2","lg:col-span-2","lg:col-span-4","lg:col-span-3","lg:col-span-3"][i]}`}
           >
             <div>
               <span className="font-mono text-xs text-muted-2">{s.number}</span>
-              <h3 className="mt-4 font-display text-xl font-semibold text-ink">
+              <h3 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                 {s.title}
               </h3>
-              <p className="mt-3 font-body text-[14px] leading-relaxed text-muted">
+              <p className="mt-3 max-w-md font-body text-[15px] leading-relaxed text-muted">
                 {s.description}
               </p>
             </div>

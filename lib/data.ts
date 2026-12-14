@@ -95,39 +95,39 @@ export const lowCode = [
 export const cases = [
   {
     sector: "Financeiro",
-    problem: "Conciliação manual de faturas consumindo 40h/mês da equipe.",
+    problem: "Conciliação manual de faturas consumindo horas da equipe todo mês.",
     solution: "Robô de leitura e conciliação automática com validação por IA.",
-    result: "92% de redução no tempo de fechamento mensal.",
+    result: "Fechamento mensal mais rápido, com a equipe focada nas exceções.",
   },
   {
     sector: "Indústria",
     problem: "Ordens de produção lançadas manualmente em três sistemas distintos.",
     solution: "Integração via API entre MES, ERP e painel de controle em tempo real.",
-    result: "Zero retrabalho e visibilidade instantânea do chão de fábrica.",
+    result: "Menos retrabalho e visibilidade do chão de fábrica em um só lugar.",
   },
   {
     sector: "Logística",
     problem: "Roteirização de entregas feita em planilhas, sem otimização de custo.",
     solution: "Motor de otimização com Machine Learning e dashboard de rotas.",
-    result: "18% de economia em frete no primeiro trimestre.",
+    result: "Rotas planejadas com dados, sem depender de planilha manual.",
   },
   {
     sector: "Recursos Humanos",
-    problem: "Onboarding de colaboradores levava até 12 dias entre sistemas.",
+    problem: "Onboarding de colaboradores lento, com cadastros repetidos entre sistemas.",
     solution: "Automação ponta a ponta do fluxo de admissão com assinatura digital.",
-    result: "Onboarding completo em menos de 48 horas.",
+    result: "Admissão organizada em um fluxo único, sem redigitar dados.",
   },
   {
     sector: "Saúde",
     problem: "Triagem de documentos de pacientes feita manualmente, com alto erro.",
     solution: "OCR inteligente com validação por IA e integração ao prontuário.",
-    result: "99,3% de acurácia na leitura, erro humano eliminado.",
+    result: "Leitura automática com conferência humana só onde importa.",
   },
   {
     sector: "Varejo",
     problem: "Reposição de estoque decidida por intuição, sem dado consolidado.",
     solution: "Dashboard preditivo de demanda integrado ao ERP de vendas.",
-    result: "27% de redução em ruptura de estoque.",
+    result: "Reposição guiada por dados de venda e estoque atualizados.",
   },
 ];
 
@@ -169,5 +169,17 @@ export const faq = [
   {
     q: "Como funciona o suporte após a entrega?",
     a: "Todo projeto inclui um período de acompanhamento e planos de suporte contínuo sob demanda.",
+  },
+  {
+    q: "Preciso trocar o sistema que minha empresa já usa?",
+    a: "Não necessariamente. Primeiro mapeamos o processo e os sistemas atuais; na maioria dos casos, a automação se integra ao que já existe, como ERP, planilhas e WhatsApp. Só recomendamos trocar algo quando isso fizer sentido para o resultado.",
+  },
+  {
+    q: "Como ficam a segurança e os dados da minha empresa?",
+    a: "O acesso é limitado ao necessário para cada automação, e o desenho da solução considera quem pode ver e alterar cada informação. Os detalhes de segurança e governança são definidos no diagnóstico, conforme o processo e os sistemas envolvidos.",
+  },
+  {
+    q: "Como começo e quanto custa?",
+    a: "O primeiro passo é um diagnóstico do processo: entendemos onde sua equipe perde tempo e o que dá para automatizar. A partir dele, definimos escopo, prazo e investimento antes de qualquer implantação, sem compromisso de seguir adiante.",
   },
 ];

@@ -35,7 +35,7 @@ export default function Nav() {
     <motion.header
       initial={{ y: -80, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.8, delay: 1.6, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.6, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
         scrolled ? "py-3" : "py-5"
       }`}
@@ -71,7 +71,7 @@ export default function Nav() {
             rel="noopener noreferrer"
             className="btn-primary hidden !px-5 !py-2.5 text-[13px] sm:inline-flex"
           >
-            Solicitar Diagnóstico
+            Pedir diagnóstico
           </a>
 
           <button
@@ -115,7 +115,7 @@ export default function Nav() {
               onClick={() => setMenuOpen(false)}
               className="btn-primary mt-2 w-full"
             >
-              Solicitar Diagnóstico
+              Pedir diagnóstico
             </a>
           </motion.nav>
         )}

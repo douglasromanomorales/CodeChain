@@ -4,10 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useInView, animate } from "framer-motion";
 import { stats } from "@/lib/data";
 
+function formatValue(value: number, v: number) {
+  return Number.isInteger(value) ? Math.round(v).toString() : v.toFixed(1).replace(".", ",");
+}
+
 function Counter({ value, suffix }: { value: number; suffix: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-80px" });
-  const [display, setDisplay] = useState("0");
+  const [display, setDisplay] = useState(() => formatValue(value, value));
 
   useEffect(() => {
     if (!inView) return;
@@ -15,7 +19,7 @@ function Counter({ value, suffix }: { value: number; suffix: string }) {
       duration: 1.8,
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (v) => {
-        setDisplay(Number.isInteger(value) ? Math.round(v).toString() : v.toFixed(1));
+        setDisplay(formatValue(value, v));
       },
     });
     return () => controls.stop();

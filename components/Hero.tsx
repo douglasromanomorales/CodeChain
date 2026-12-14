@@ -8,7 +8,7 @@ import { whatsappLink } from "@/lib/config";
 const container = {
   hidden: {},
   show: {
-    transition: { staggerChildren: 0.12, delayChildren: 2.0 },
+    transition: { staggerChildren: 0.12, delayChildren: 0.1 },
   },
 };
 
@@ -39,7 +39,7 @@ export default function Hero() {
             style={{ top: `${top}%` }}
             initial={{ scaleX: 0, opacity: 0 }}
             animate={{ scaleX: 1, opacity: 1 }}
-            transition={{ duration: 1.4, delay: 2.1 + i * 0.12, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 1.4, delay: 0.25 + i * 0.12, ease: [0.16, 1, 0.3, 1] }}
           />
         ))}
       </div>
@@ -48,7 +48,7 @@ export default function Hero() {
         variants={container}
         initial="hidden"
         animate="show"
-        className="section-pad relative z-10 mx-auto max-w-5xl text-center"
+        className="section-pad relative z-10 mx-auto max-w-6xl text-center"
       >
         <motion.div
           variants={item}
@@ -62,37 +62,37 @@ export default function Hero() {
 
         <motion.h1
           variants={item}
-          className="text-balance font-display text-[2.6rem] font-semibold leading-[1.08] tracking-tight text-ink sm:text-6xl lg:text-7xl"
+          className="text-balance font-display text-[2.9rem] font-semibold leading-[1.02] tracking-tight text-ink sm:text-7xl lg:text-[5.6rem]"
         >
-          Transformamos processos manuais em{" "}
+          Sua equipe perde horas com planilha, WhatsApp e{" "}
           <span className="bg-gradient-to-r from-chain-blue via-chain-cyan to-chain-violet bg-clip-text text-transparent">
-            inteligência digital
+            copia e cola
           </span>
-          .
+          ?
         </motion.h1>
 
         <motion.p
           variants={item}
-          className="mx-auto mt-6 max-w-2xl text-balance font-body text-base leading-relaxed text-muted sm:text-lg"
+          className="mx-auto mt-7 max-w-2xl text-balance font-body text-lg leading-relaxed text-muted sm:text-xl"
         >
-          Automações inteligentes utilizando IA, RPA e tecnologias Low Code
-          para acelerar empresas que não podem se dar ao luxo de operar devagar.
+          Automatizamos tarefas repetitivas e atendimento com IA,
+          integrando WhatsApp, planilhas, ERP e os sistemas que você já usa.
         </motion.p>
 
         <motion.div
           variants={item}
-          className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row"
+          className="mt-12 flex flex-col items-center justify-center gap-4 sm:flex-row"
         >
           <a
             href={whatsappLink()}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-primary w-full sm:w-auto"
+            className="btn-primary w-full !px-9 !py-4 !text-[15px] sm:w-auto"
           >
-            Solicitar Diagnóstico
+            Pedir diagnóstico no WhatsApp
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </a>
-          <a href="#servicos" className="btn-secondary w-full sm:w-auto">
+          <a href="#servicos" className="btn-secondary w-full !px-9 !py-4 !text-[15px] sm:w-auto">
             <Compass className="h-4 w-4" aria-hidden="true" />
             Conhecer Soluções
           </a>
@@ -103,7 +103,7 @@ export default function Hero() {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 2.8, duration: 1 }}
+        transition={{ delay: 0.9, duration: 1 }}
         className="absolute bottom-8 left-1/2 -translate-x-1/2"
       >
         <div className="h-9 w-5 rounded-full border border-line-soft p-1">

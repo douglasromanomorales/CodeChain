@@ -10,10 +10,10 @@ export default function FAQ() {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="section-pad py-28">
+    <section id="faq" className="section-pad py-32 sm:py-40">
       <SectionHeader eyebrow="FAQ" title="Perguntas frequentes." align="center" />
 
-      <div className="mx-auto mt-14 max-w-2xl divide-y divide-line-soft border-y border-line-soft">
+      <div className="mx-auto mt-16 max-w-3xl divide-y divide-line-soft border-y border-line-soft">
         {faq.map((f, i) => {
           const isOpen = open === i;
           return (
@@ -21,9 +21,9 @@ export default function FAQ() {
               <button
                 onClick={() => setOpen(isOpen ? null : i)}
                 aria-expanded={isOpen}
-                className="flex w-full items-center justify-between gap-6 py-5 text-left"
+                className="flex w-full items-center justify-between gap-6 py-6 text-left"
               >
-                <span className="font-body text-[14.5px] font-medium text-ink">
+                <span className="font-body text-base font-medium text-ink sm:text-lg">
                   {f.q}
                 </span>
                 <motion.span
@@ -43,7 +43,7 @@ export default function FAQ() {
                     transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                     className="overflow-hidden"
                   >
-                    <p className="pb-5 font-body text-[13.5px] leading-relaxed text-muted">
+                    <p className="max-w-2xl pb-6 font-body text-[15px] leading-relaxed text-muted">
                       {f.a}
                     </p>
                   </motion.div>

@@ -19,14 +19,14 @@ export default function SectionHeader({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-80px" }}
       transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-      className={`max-w-2xl ${align === "center" ? "mx-auto text-center" : ""}`}
+      className={`max-w-3xl ${align === "center" ? "mx-auto text-center" : ""}`}
     >
       <span className="eyebrow">{eyebrow}</span>
-      <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl lg:text-5xl">
+      <h2 className="mt-4 text-balance font-display text-4xl font-semibold leading-[1.05] tracking-tight text-ink sm:text-5xl lg:text-6xl">
         {title}
       </h2>
       {description && (
-        <p className="mt-4 font-body text-[15px] leading-relaxed text-muted sm:text-base">
+        <p className="mt-5 max-w-2xl font-body text-base leading-relaxed text-muted sm:text-lg">
           {description}
         </p>
       )}

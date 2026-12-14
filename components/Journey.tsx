@@ -6,17 +6,16 @@ import SectionHeader from "./SectionHeader";
 
 export default function Journey() {
   return (
-    <section className="section-pad py-28">
+    <section id="como-funciona" className="section-pad py-32 sm:py-40">
       <SectionHeader
         eyebrow="Por que a CodeChain"
-        title="Um caminho claro, do diagnóstico ao suporte."
+        title="Do diagnóstico ao suporte. Sem atalho."
         description="Sem fórmulas genéricas. Cada elo dessa cadeia existe para reduzir risco antes de acelerar."
       />
 
-      <div className="relative mx-auto mt-16 max-w-2xl">
-        <div className="absolute left-4 top-2 h-[calc(100%-16px)] w-px bg-line" />
+      <div className="relative mx-auto mt-20 max-w-4xl">
 
-        <div className="flex flex-col gap-10">
+        <div className="flex flex-col">
           {journey.map((j, i) => (
             <motion.div
               key={j.step}
@@ -24,16 +23,16 @@ export default function Journey() {
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.5, delay: i * 0.05 }}
-              className="relative flex items-start gap-6"
+              className="relative flex items-start gap-6 border-t border-line-soft py-8 first:border-t-0 sm:gap-10 sm:py-10"
             >
-              <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-chain-blue/50 bg-void font-mono text-[11px] text-chain-cyan">
+              <div className="relative z-10 shrink-0 bg-gradient-to-br from-chain-blue via-chain-cyan to-chain-violet bg-clip-text font-display text-3xl font-semibold text-transparent sm:text-4xl">
                 {String(i + 1).padStart(2, "0")}
               </div>
               <div className="pt-0.5">
-                <h3 className="font-display text-lg font-semibold text-ink">
+                <h3 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                   {j.step}
                 </h3>
-                <p className="mt-1.5 font-body text-[14px] leading-relaxed text-muted">
+                <p className="mt-2 max-w-xl font-body text-base leading-relaxed text-muted">
                   {j.detail}
                 </p>
               </div>

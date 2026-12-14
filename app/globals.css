@@ -85,7 +85,7 @@ textarea:focus-visible {
   }
 
   .btn-primary {
-    @apply relative inline-flex items-center justify-center gap-2 rounded-full bg-chain-blue px-7 py-3.5 font-body text-[14px] font-medium text-white transition-all duration-300 hover:shadow-glow hover:-translate-y-0.5 active:translate-y-0;
+    @apply relative inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-chain-blue to-chain-violet px-8 py-4 font-body text-[15px] font-medium text-white transition-all duration-300 hover:shadow-glow hover:-translate-y-0.5 active:translate-y-0;
   }
 
   .btn-secondary {
@@ -93,7 +93,7 @@ textarea:focus-visible {
   }
 
   .card-surface {
-    @apply relative rounded-2xl border border-line bg-gradient-to-b from-surface-2/60 to-surface/40 backdrop-blur-sm transition-all duration-500;
+    @apply relative rounded-[2rem] border border-line-soft bg-gradient-to-b from-surface-2/60 to-surface/40 backdrop-blur-sm transition-all duration-500;
   }
 }
 

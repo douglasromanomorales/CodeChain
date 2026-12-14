@@ -29,7 +29,7 @@ export const siteConfig = {
 
 /** Mensagem pré-preenchida enviada em todos os CTAs do site. */
 const WHATSAPP_MESSAGE =
-  "Olá! Visitei o site da CodeChain e gostaria de conhecer melhor as soluções de Inteligência Artificial e Automação para minha empresa.";
+  "Olá! Vim pelo site/Instagram da CodeChain e quero pedir um diagnóstico de automação para minha empresa.";
 
 /** Gera o link oficial do WhatsApp, sempre com a mensagem pré-preenchida. */
 export function whatsappLink() {
