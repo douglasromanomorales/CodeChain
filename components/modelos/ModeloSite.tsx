@@ -41,17 +41,25 @@ export interface ModeloData {
   steps: { title: string; text: string }[];
   integrationText: string;
   finalTitle: string;
+  /** Prévia personalizada: número de WhatsApp do próprio comércio (com DDI/DDD). */
+  whatsappNumber?: string;
+  whatsappMessage?: string;
+  bannerText?: string;
+  footerText?: string;
   theme: ModeloTheme;
 }
 
-function modeloWhatsappLink(nicheLabel: string) {
-  const message = `Olá! Vi o modelo de site para ${nicheLabel} e quero um assim para meu comércio.`;
-  return `https://wa.me/${siteConfig.contact.whatsappNumber}?text=${encodeURIComponent(message)}`;
+function modeloWhatsappLink(data: ModeloData) {
+  const number = data.whatsappNumber ?? siteConfig.contact.whatsappNumber;
+  const message =
+    data.whatsappMessage ??
+    `Olá! Vi o modelo de site para ${data.nicheLabel} e quero um assim para meu comércio.`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
 
 export default function ModeloSite({ data }: { data: ModeloData }) {
   const t = data.theme;
-  const link = modeloWhatsappLink(data.nicheLabel);
+  const link = modeloWhatsappLink(data);
   const HeroIcon = data.heroIcon;
 
   return (
@@ -67,8 +75,8 @@ export default function ModeloSite({ data }: { data: ModeloData }) {
           color: t.onAccent,
         }}
       >
-        Modelo demonstrativo da CodeChain — o seu site fica com sua marca, fotos
-        e cardápio.
+        {data.bannerText ??
+          "Modelo demonstrativo da CodeChain — o seu site fica com sua marca, fotos e cardápio."}
       </div>
 
       {/* Nav */}
@@ -350,15 +358,21 @@ export default function ModeloSite({ data }: { data: ModeloData }) {
         className="px-5 py-8 text-center text-xs leading-relaxed sm:px-8"
         style={{ borderTop: `1px solid ${t.border}`, color: t.muted }}
       >
-        <p>
-          {data.brand} é uma marca fictícia. Este é um modelo demonstrativo criado
-          pela CodeChain para mostrar como ficaria o site do seu comércio — com sua
-          marca, suas fotos e seus serviços.
-        </p>
-        <p className="mt-2">
-          Preços e condições exibidos são apenas ilustrativos. Quer um site assim?
-          Toque em qualquer botão desta página e fale com a CodeChain no WhatsApp.
-        </p>
+        {data.footerText ? (
+          <p>{data.footerText}</p>
+        ) : (
+          <>
+            <p>
+              {data.brand} é uma marca fictícia. Este é um modelo demonstrativo criado
+              pela CodeChain para mostrar como ficaria o site do seu comércio — com sua
+              marca, suas fotos e seus serviços.
+            </p>
+            <p className="mt-2">
+              Preços e condições exibidos são apenas ilustrativos. Quer um site assim?
+              Toque em qualquer botão desta página e fale com a CodeChain no WhatsApp.
+            </p>
+          </>
+        )}
       </footer>
 
       {/* CTA fixo no mobile */}
