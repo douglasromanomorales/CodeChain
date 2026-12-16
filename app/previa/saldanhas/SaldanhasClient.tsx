@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Oswald, Playfair_Display } from "next/font/google";
 import {
   ArrowRight,
+  Banknote,
   Bike,
   ChefHat,
+  CreditCard,
   MapPin,
   MessageCircle,
   Minus,
@@ -13,8 +15,11 @@ import {
   Phone,
   Pizza,
   Plus,
+  QrCode,
   Search,
   Sparkles,
+  Store,
+  User,
   X,
 } from "lucide-react";
 
@@ -209,6 +214,8 @@ function PizzaVideo() {
 }
 
 type Tamanho = "broto" | "grande";
+type Entrega = "entrega" | "retirada";
+type Pagamento = "pix" | "credito" | "dinheiro-entrega" | "cartao-entrega";
 
 function MontarPedido({
   item,
@@ -224,6 +231,12 @@ function MontarPedido({
   const [borda, setBorda] = useState(false);
   const [qtd, setQtd] = useState(1);
   const [obs, setObs] = useState("");
+  const [nome, setNome] = useState("");
+  const [entrega, setEntrega] = useState<Entrega>("entrega");
+  const [endereco, setEndereco] = useState("");
+  const [referencia, setReferencia] = useState("");
+  const [pagamento, setPagamento] = useState<Pagamento | null>(null);
+  const [trocoPara, setTrocoPara] = useState("");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
@@ -239,7 +252,18 @@ function MontarPedido({
   const precoSegundo = segundo ? segundo.modulo[tamanho] : 0;
   const precoUnit = meioAMeio && segundo ? Math.max(precoBase, precoSegundo) : precoBase;
   const total = precoUnit * qtd;
-  const podePedir = !meioAMeio || !!segundo;
+  const trocoValor = parseFloat(trocoPara.replace(/\./g, "").replace(",", "."));
+  const falta =
+    meioAMeio && !segundo
+      ? "Escolha o segundo sabor"
+      : !nome.trim()
+        ? "Informe seu nome"
+        : entrega === "entrega" && !endereco.trim()
+          ? "Informe o endereço de entrega"
+          : !pagamento
+            ? "Escolha a forma de pagamento"
+            : null;
+  const podePedir = !falta;
 
   const opcoesSegundo = useMemo(() => {
     const q = norm(buscaSegundo.trim());
@@ -250,17 +274,40 @@ function MontarPedido({
     );
   }, [buscaSegundo, item.nome]);
 
+  const pagamentoTexto =
+    pagamento === "pix"
+      ? "Pix"
+      : pagamento === "credito"
+        ? "Cartão de crédito"
+        : pagamento === "cartao-entrega"
+          ? entrega === "entrega"
+            ? "Cartão na entrega"
+            : "Cartão na retirada"
+          : pagamento === "dinheiro-entrega"
+            ? Number.isFinite(trocoValor) && trocoValor > 0
+              ? `${entrega === "entrega" ? "Dinheiro na entrega" : "Dinheiro na retirada"} (troco para ${brl(trocoValor)})`
+              : `${entrega === "entrega" ? "Dinheiro na entrega" : "Dinheiro na retirada"} (sem troco)`
+            : "";
+
   const mensagem = [
     "Olá, Saldanha's! Quero fazer um pedido pelo site:",
     "",
+    nome.trim() ? `👤 Nome: ${nome.trim()}` : null,
     meioAMeio && segundo
       ? `🍕 ${qtd}x Pizza ${tamanho === "broto" ? "Broto (4 pedaços)" : "Grande (8 pedaços)"} meio a meio: ½ ${item.nome} + ½ ${segundo.nome}`
       : `🍕 ${qtd}x Pizza ${tamanho === "broto" ? "Broto (4 pedaços)" : "Grande (8 pedaços)"} de ${item.nome}`,
     borda ? "🧀 Com borda recheada (confirmar valor, por favor)" : null,
     obs.trim() ? `📝 Obs.: ${obs.trim()}` : null,
     "",
-    `Total estimado: ${brl(total)}${borda ? " + borda recheada a confirmar" : ""}`,
-    "Pode me confirmar o pedido e o tempo de entrega?",
+    entrega === "entrega"
+      ? `🚚 Entrega: ${endereco.trim()}${referencia.trim() ? ` (ref.: ${referencia.trim()})` : ""}`
+      : "🏪 Retirada no local: Av. Padre Anchieta, 1.896, loja 3, Stella Maris",
+    pagamentoTexto ? `💳 Pagamento: ${pagamentoTexto}` : null,
+    "",
+    `Total estimado: ${brl(total)}${borda ? " + borda recheada a confirmar" : ""}${entrega === "entrega" ? " + taxa de entrega a confirmar" : ""}`,
+    entrega === "entrega"
+      ? "Pode me confirmar o pedido, a taxa e o tempo de entrega?"
+      : "Pode me confirmar o pedido e o tempo para retirada?",
   ]
     .filter(Boolean)
     .join("\n");
@@ -432,13 +479,125 @@ function MontarPedido({
 
           <section>
             <h4 className={`${display.className} text-lg font-semibold uppercase tracking-wide`}>
+              Seus dados
+            </h4>
+            <label className="mt-3 flex items-center gap-2 border border-[#12291c]/20 bg-white px-3 py-2.5">
+              <User className="h-4 w-4 shrink-0 text-[#5a665c]" />
+              <input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Seu nome"
+                autoComplete="name"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-[#8a968c]"
+              />
+            </label>
+            <div className="mt-3 flex gap-3">
+              <button className={opcaoBtn(entrega === "entrega")} onClick={() => setEntrega("entrega")}>
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <Bike className="h-5 w-5" /> Entrega
+                </span>
+                <span className="text-sm opacity-80">Receber em casa</span>
+              </button>
+              <button className={opcaoBtn(entrega === "retirada")} onClick={() => setEntrega("retirada")}>
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <Store className="h-5 w-5" /> Retirada
+                </span>
+                <span className="text-sm opacity-80">Buscar na pizzaria</span>
+              </button>
+            </div>
+            {entrega === "entrega" ? (
+              <div className="mt-3 space-y-3">
+                <label className="flex items-center gap-2 border border-[#12291c]/20 bg-white px-3 py-2.5">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#5a665c]" />
+                  <input
+                    value={endereco}
+                    onChange={(e) => setEndereco(e.target.value)}
+                    placeholder="Endereço de entrega: rua, número e bairro"
+                    autoComplete="street-address"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#8a968c]"
+                  />
+                </label>
+                <input
+                  value={referencia}
+                  onChange={(e) => setReferencia(e.target.value)}
+                  placeholder="Ponto de referência (opcional)"
+                  className="w-full border border-[#12291c]/20 bg-white px-3 py-2.5 text-sm outline-none placeholder:text-[#8a968c] focus:border-[#8c1d18]"
+                />
+                <p className="text-xs text-[#5a665c]">
+                  Taxa de entrega confirmada no WhatsApp.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 flex items-center gap-2 text-sm text-[#5a665c]">
+                <MapPin className="h-4 w-4 shrink-0" />
+                Av. Padre Anchieta, 1.896, loja 3 — Stella Maris, Peruíbe
+              </p>
+            )}
+          </section>
+
+          <section>
+            <h4 className={`${display.className} text-lg font-semibold uppercase tracking-wide`}>
+              Forma de pagamento
+            </h4>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <button className={opcaoBtn(pagamento === "pix")} onClick={() => setPagamento("pix")}>
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <QrCode className="h-5 w-5" /> Pix
+                </span>
+                <span className="text-sm opacity-80">Chave no WhatsApp</span>
+              </button>
+              <button className={opcaoBtn(pagamento === "credito")} onClick={() => setPagamento("credito")}>
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <CreditCard className="h-5 w-5" /> Crédito
+                </span>
+                <span className="text-sm opacity-80">Cartão de crédito</span>
+              </button>
+              <button
+                className={opcaoBtn(pagamento === "dinheiro-entrega")}
+                onClick={() => setPagamento("dinheiro-entrega")}
+              >
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <Banknote className="h-5 w-5" /> Dinheiro
+                </span>
+                <span className="text-sm opacity-80">
+                  {entrega === "entrega" ? "Na entrega, com troco" : "Na retirada, com troco"}
+                </span>
+              </button>
+              <button
+                className={opcaoBtn(pagamento === "cartao-entrega")}
+                onClick={() => setPagamento("cartao-entrega")}
+              >
+                <span className={`${display.className} flex items-center gap-2 text-xl font-semibold uppercase`}>
+                  <CreditCard className="h-5 w-5" /> Cartão
+                </span>
+                <span className="text-sm opacity-80">
+                  {entrega === "entrega" ? "Na entrega" : "Na retirada"}
+                </span>
+              </button>
+            </div>
+            {pagamento === "dinheiro-entrega" && (
+              <label className="mt-3 flex items-center gap-2 border border-[#12291c]/20 bg-white px-3 py-2.5">
+                <Banknote className="h-4 w-4 shrink-0 text-[#5a665c]" />
+                <input
+                  value={trocoPara}
+                  onChange={(e) => setTrocoPara(e.target.value)}
+                  placeholder="Troco para quanto? Ex.: 100 (deixe vazio se não precisar)"
+                  inputMode="decimal"
+                  className="w-full bg-transparent text-sm outline-none placeholder:text-[#8a968c]"
+                />
+              </label>
+            )}
+          </section>
+
+          <section>
+            <h4 className={`${display.className} text-lg font-semibold uppercase tracking-wide`}>
               Observação <span className="text-sm normal-case text-[#5a665c]">(opcional)</span>
             </h4>
             <textarea
               value={obs}
               onChange={(e) => setObs(e.target.value)}
               rows={2}
-              placeholder="Ex.: sem cebola, ponto da massa, troco para…"
+              placeholder="Ex.: sem cebola, ponto da massa…"
               className="mt-3 w-full border border-[#12291c]/20 bg-white px-3 py-2.5 text-sm outline-none placeholder:text-[#8a968c] focus:border-[#8c1d18]"
             />
           </section>
@@ -453,9 +612,15 @@ function MontarPedido({
               {brl(total)}
             </span>
           </div>
-          {borda && (
+          {(borda || entrega === "entrega") && (
             <p className="mt-1 text-right text-xs text-[#5a665c]">
-              + borda recheada, valor confirmado no WhatsApp
+              {[
+                borda ? "borda recheada" : null,
+                entrega === "entrega" ? "taxa de entrega" : null,
+              ]
+                .filter(Boolean)
+                .join(" e ")}{" "}
+              a confirmar no WhatsApp
             </p>
           )}
           <a
@@ -471,7 +636,7 @@ function MontarPedido({
             }`}
           >
             <MessageCircle className="h-5 w-5" />
-            {podePedir ? "Pedir pelo WhatsApp" : "Escolha o segundo sabor"}
+            {podePedir ? "Pedir pelo WhatsApp" : falta}
           </a>
         </div>
       </div>
@@ -803,7 +968,7 @@ export default function SaldanhasClient() {
               n: "03",
               titulo: "Confirme no WhatsApp",
               texto:
-                "O pedido abre pronto na conversa. É só confirmar endereço de entrega e forma de pagamento com a pizzaria.",
+                "Preencha nome, endereço de entrega e forma de pagamento na montagem: o pedido abre pronto na conversa, com sabor, total e pagamento.",
             },
           ].map((p) => (
             <article key={p.n} className="bg-[#070d09] p-8 sm:p-10">
