@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Sistema da Clínica — prévia CodeChain",
   description:
-    "Prévia demonstrativa do sistema de gestão da clínica: agenda, pacientes, anamnese, financeiro, WhatsApp por QR code, robô de e-mail e captação de parceiros.",
+    "Prévia demonstrativa do sistema de gestão da clínica: agenda, pacientes, anamnese, financeiro, WhatsApp por QR code, automações de e-mail e captação de parceiros.",
   robots: { index: false, follow: false },
 };
 

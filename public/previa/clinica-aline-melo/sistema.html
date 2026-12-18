@@ -200,7 +200,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
 .mini-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .mini-grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 
-/* QR code, robô Python e e-mails */
+/* QR code, automações e e-mails */
 .qr-layout{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:center}
 .qr-box{width:190px;height:190px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;place-items:center;margin:0 auto}
 .qr-grid{display:grid;grid-template-columns:repeat(21,1fr);gap:1px;width:162px;height:162px}
@@ -293,12 +293,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
   <main>
     <div class="proto" role="note">
       <span aria-hidden="true">🧪</span>
-      <p><b>Protótipo para validação</b> — dados fictícios de demonstração. O WhatsApp fica conectado por <b>QR code</b> (sem API oficial da Meta) e um <b>robô em Python</b> cuida das tarefas e dos e-mails. Aqui tudo é simulação: nada é enviado de verdade.</p>
+      <p><b>Protótipo para validação</b> — dados fictícios de demonstração. O WhatsApp fica conectado por <b>QR code</b> (sem API oficial da Meta) e a <b>automação inteligente</b> cuida das mensagens e dos e-mails. Aqui tudo é simulação: nada é enviado de verdade.</p>
     </div>
 
     <div class="alert-box" id="qrAlert" role="alert">
       <span aria-hidden="true">⚠️</span>
-      <p style="flex:1"><b>WhatsApp desconectado.</b> As mensagens do robô ficam aguardando na fila até reconectar pelo QR code. Os e-mails continuam normalmente.</p>
+      <p style="flex:1"><b>WhatsApp desconectado.</b> As mensagens automáticas ficam aguardando na fila de envios até reconectar pelo QR code. Os e-mails continuam normalmente.</p>
       <button class="btn small" data-go="whatsapp">Reconectar</button>
     </div>
 
@@ -326,7 +326,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
         <button data-go="captacao">🤝 Buscar parceiros<small>Academias e salões da região</small></button>
         <button data-go="vendas">🛒 Abrir comanda / venda<small>Pacote, produto ou serviço, com parcelas</small></button>
         <button data-go="tratamentos">💆 Protocolos e pacotes<small>Sessões, validade e preço num lugar só</small></button>
-        <button data-go="automacoes">🤖 Robô Python e e-mails<small>Fila, próximos envios, erros e modelos</small></button>
+        <button data-go="automacoes">⚡ Automações e e-mails<small>Fila, próximos envios, erros e modelos</small></button>
         <button data-go="whatsapp">▦ WhatsApp por QR code<small>Status da sessão e reconexão</small></button>
         <button data-go="equipe">👥 Equipe e relatórios<small>Permissões da secretária e números do mês</small></button>
       </div>
@@ -421,7 +421,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
               <input type="number" id="apValue" value="250" min="0" step="10"></div>
           </div>
           <button class="btn" type="submit" style="width:100%;justify-content:center">Salvar e gerar confirmação</button>
-          <p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.5">Ao salvar, o robô em Python coloca na fila a confirmação e os lembretes de 24h e 2h antes no WhatsApp (QR code) e o e-mail de confirmação — só para quem autorizou cada canal. Simulação.</p>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.5">Ao salvar, a automação inteligente coloca na fila de envios automáticos a confirmação e os lembretes de 24h e 2h antes no WhatsApp (QR code) e o e-mail de confirmação — só para quem autorizou cada canal. Simulação.</p>
         </form>
       </div>
       <div class="card pad section-gap">
@@ -567,7 +567,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
         <div class="card pad">
           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:6px">
             <h2 class="sec-title" id="chatTitle">Conversa com Camila R.</h2>
-            <span class="pill teal" id="botStatus">🤖 Triagem automática ativa</span>
+            <span class="pill teal" id="botStatus">⚡ Triagem automática ativa</span>
           </div>
           <p class="sec-sub">Simule as respostas da paciente tocando nas opções — é assim que ela veria no WhatsApp dela.</p>
           <div class="chat" id="chatBox" aria-live="polite"></div>
@@ -593,38 +593,38 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
       </div>
       <div class="card pad section-gap">
         <h2 class="sec-title">🔔 Central de automações do WhatsApp</h2>
-        <p class="sec-sub">Todas as mensagens automáticas num lugar só — nada escondido em outro menu. Ligue ou pause com um toque e veja o resultado de cada uma. O robô em Python envia pela sessão conectada por QR code e registra cada tarefa na fila.</p>
+        <p class="sec-sub">Todas as mensagens automáticas num lugar só — nada escondido em outro menu. Ligue ou pause com um toque e veja o resultado de cada uma. A central de automações envia pela sessão conectada por QR code e registra cada envio na fila.</p>
         <div class="grid kpis" style="margin-bottom:6px" id="autoKpis"></div>
         <div class="grid mini-grid" id="autoGrid"></div>
         <div class="notice-box" style="margin-top:16px">Uso responsável: a conexão por QR code é <b>não oficial</b>, pode desconectar e pede cuidado com o número. Envie só para quem autorizou ou já tem relação com a clínica — nada de disparo em massa para quem não consentiu.</div>
       </div>
     </section>
 
-    <!-- ============ ROBÔ PYTHON E E-MAILS ============ -->
+    <!-- ============ AUTOMAÇÕES E E-MAILS ============ -->
     <section class="view" id="view-automacoes">
       <div class="head">
         <div>
-          <h1>Robô Python e e-mails</h1>
-          <p class="sub">O robô organiza a fila, envia no horário, tenta de novo quando falha e deixa tudo registrado — no WhatsApp por QR code e no e-mail.</p>
+          <h1>Automações e e-mails</h1>
+          <p class="sub">A automação inteligente organiza a fila de envios, envia no horário, tenta de novo quando falha e deixa tudo registrado — no WhatsApp por QR code e no e-mail.</p>
         </div>
         <span class="pill amber">Simulação · nenhum envio real</span>
       </div>
       <div class="grid kpis" id="robotKpis"></div>
       <div class="card pad" style="margin-bottom:16px">
-        <h2 class="sec-title">O que o robô cobre</h2>
+        <h2 class="sec-title">O que a automação cobre</h2>
         <p class="sec-sub">Cada item vira uma tarefa na fila, com canal, horário, tentativas e registro no histórico da paciente.</p>
         <div class="coverage" id="robotCoverage"></div>
       </div>
       <div class="grid cols2" style="align-items:start;margin-bottom:16px">
         <div class="card pad">
           <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start">
-            <div><h2 class="sec-title">Fila de tarefas do robô</h2>
+            <div><h2 class="sec-title">Fila de envios automáticos</h2>
             <p class="sec-sub">Na ordem em que serão executadas. Tarefas de WhatsApp aguardam a sessão por QR code; e-mails não dependem dela.</p></div>
-            <span class="pill teal" id="robotStatePill">🤖 Robô ativo</span>
+            <span class="pill teal" id="robotStatePill">⚡ Automações ativas</span>
           </div>
           <div class="actions" style="margin-bottom:8px">
             <button class="btn small" id="runNextBtn">▶ Executar próxima tarefa</button>
-            <button class="btn small ghost" id="pauseRobotBtn">⏸ Pausar robô</button>
+            <button class="btn small ghost" id="pauseRobotBtn">⏸ Pausar automações</button>
             <button class="btn small ghost" id="retryErrorsBtn">↺ Reprocessar erros</button>
           </div>
           <div id="robotQueue"></div>
@@ -637,12 +637,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
           </div>
           <div class="card pad">
             <h2 class="sec-title">Erros que precisam de atenção</h2>
-            <p class="sec-sub">O robô mostra o motivo e permite reprocessar sem apagar o registro.</p>
+            <p class="sec-sub">A central de automações mostra o motivo e permite reprocessar sem apagar o registro.</p>
             <div id="robotErrors"></div>
           </div>
           <div class="card pad">
             <h2 class="sec-title">Histórico de execução</h2>
-            <p class="sec-sub">O que o robô já fez, com horário e resultado.</p>
+            <p class="sec-sub">O que já foi enviado automaticamente, com horário e resultado.</p>
             <ul class="log-list" id="robotHistory"></ul>
           </div>
         </div>
@@ -658,7 +658,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
       <div class="grid cols2" style="align-items:start">
         <form class="card pad" id="emailEditor">
           <h2 class="sec-title">Editar modelo e colocar na fila</h2>
-          <p class="sec-sub">Use {nome}, {data}, {hora}, {servico}, {valor} e {link}: o robô preenche com os dados da paciente.</p>
+          <p class="sec-sub">Use {nome}, {data}, {hora}, {servico}, {valor} e {link}: o sistema preenche com os dados da paciente.</p>
           <div class="frow">
             <div class="field"><label class="f" for="emailTemplateSel">Modelo</label><select id="emailTemplateSel"></select></div>
             <div class="field"><label class="f" for="emailPatientSel">Paciente</label><select id="emailPatientSel"></select></div>
@@ -670,7 +670,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;b
             <button class="btn small ghost" type="button" id="previewEmailBtn">Ver prévia</button>
             <button class="btn small ghost" type="button" id="enqueueEmailBtn">Colocar na fila</button>
           </div>
-          <p style="font-size:12.5px;color:var(--muted);margin-top:11px;line-height:1.55">Sem consentimento de e-mail, o robô não envia: a tarefa fica marcada como erro para você corrigir o cadastro.</p>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:11px;line-height:1.55">Sem consentimento de e-mail, a mensagem não é enviada: o envio fica marcado como erro para você corrigir o cadastro.</p>
         </form>
         <div class="card pad">
           <h2 class="sec-title">Fila de e-mails</h2>
@@ -884,7 +884,7 @@ var NAV=[
  {id:"financeiro",label:"Caixa",icon:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>'},
  {id:"vendas",label:"Vendas e estoque",icon:'<path d="M4 7h16l-1.5 9h-13z"/><path d="M6 7l-1-3H2"/><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/>'},
  {id:"whatsapp",label:"WhatsApp",icon:'<path d="M21 12a9 9 0 0 1-13.2 8L3 21l1.1-4.6A9 9 0 1 1 21 12z"/>'},
- {id:"automacoes",label:"Robô e e-mails",icon:'<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9.5" cy="13" r="1"/><circle cx="14.5" cy="13" r="1"/><path d="M9.5 16.5h5"/>'},
+ {id:"automacoes",label:"Automações e e-mails",icon:'<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/>'},
  {id:"captacao",label:"Captação",icon:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/>'},
  {id:"equipe",label:"Equipe e relatórios",icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1.2-3.4 4-5 6.5-5s5.3 1.6 6.5 5"/><path d="M16 5.5a3.5 3.5 0 0 1 0 6M18.5 15.4c1.6.7 2.7 2.2 3.2 4.6"/>'}
 ];
@@ -893,7 +893,7 @@ function navHtml(mobile){
     var badge=n.id==="whatsapp"?'<span class="count">4</span>':"";
     return '<button class="'+(mobile?"":"navbtn")+'" data-nav="'+n.id+'" aria-label="'+n.label+'">'+
       '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+n.icon+"</svg>"+
-      "<span>"+(mobile?({financeiro:"Caixa",whatsapp:"WhatsApp",automacoes:"Robô",captacao:"Parceiros",tratamentos:"Tratam.",vendas:"Vendas",equipe:"Equipe"}[n.id]||n.label):n.label)+"</span>"+(mobile?"":badge)+"</button>";
+      "<span>"+(mobile?({financeiro:"Caixa",whatsapp:"WhatsApp",automacoes:"Automações",captacao:"Parceiros",tratamentos:"Tratam.",vendas:"Vendas",equipe:"Equipe"}[n.id]||n.label):n.label)+"</span>"+(mobile?"":badge)+"</button>";
   }).join("");
 }
 $("sideNav").innerHTML=navHtml(false);
@@ -995,7 +995,7 @@ $("apptForm").addEventListener("submit",function(e){
   openModal("Agendamento salvo ✓",
     "É esta mensagem que a paciente receberia no WhatsApp na hora (prévia da simulação):",
     '<div class="wa-preview"><div class="wa-bubble">'+msg+'<div class="tick">agora ✓✓</div></div></div>'+
-    '<div class="reminder"><span aria-hidden="true">🤖</span><p><b>Na fila do robô Python:</b> confirmação agora, lembretes 24h e 2h antes no WhatsApp por QR code e e-mail de confirmação — respeitando o consentimento de cada canal. Veja em <b>Robô Python e e-mails</b>.</p></div>',     "Perfeito");
+    '<div class="reminder"><span aria-hidden="true">⚡</span><p><b>Na fila de envios automáticos:</b> confirmação agora, lembretes 24h e 2h antes no WhatsApp por QR code e e-mail de confirmação — respeitando o consentimento de cada canal. Veja em <b>Automações e e-mails</b>.</p></div>',     "Perfeito");
   $("apName").value="";$("apPhone").value="";$("apEmail").value="";
 });
 renderAgenda();
@@ -1278,7 +1278,7 @@ function startChat(){
   stepIdx=0;answers={};manual=false;triageDone=false;
   leads[0].status="Em triagem";leads[0].priority=null;
   $("chatBox").innerHTML="";$("chatTitle").textContent="Conversa com Camila R.";
-  $("botStatus").textContent="🤖 Triagem automática ativa";
+  $("botStatus").textContent="⚡ Triagem automática ativa";
   $("assumeBtn").textContent="✋ Assumir a conversa manualmente";
   $("chatInput").placeholder="Escreva como a paciente responderia…";
   renderLeads();askStep();
@@ -1307,12 +1307,12 @@ $("assumeBtn").onclick=function(){
   manual=!manual;
   if(manual){
     $("botStatus").textContent="✋ Você assumiu a conversa";
-    $("assumeBtn").textContent="🤖 Devolver pra triagem automática";
+    $("assumeBtn").textContent="⚡ Devolver pra triagem automática";
     $("quickReplies").innerHTML="";
     $("chatInput").placeholder="Escreva como a clínica responderia…";
     toast("Você assumiu. A triagem automática pausou — nada é enviado sem você.");
   }else{
-    $("botStatus").textContent="🤖 Triagem automática ativa";
+    $("botStatus").textContent="⚡ Triagem automática ativa";
     $("assumeBtn").textContent="✋ Assumir a conversa manualmente";
     $("chatInput").placeholder="Escreva como a paciente responderia…";
     if(!triageDone&&selLead===1)askStep();
@@ -1519,7 +1519,7 @@ function renderPatientDetail(){
         '</span><input type="file" id="anFile" accept="image/*,.pdf"></label>'+
       '<div class="actions" style="margin-top:16px"><button class="btn" onclick="saveAnamnese()">Salvar ficha</button>'+
       '<button class="btn ghost" onclick="sendAnamneseLink()">💬 Anamnese no WhatsApp</button>'+'<button class="btn ghost" onclick="enqueueEmailForPatient(\'anamnese\')">✉️ Anamnese por e-mail</button></div>'+
-      '<p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.55">Ela preenche pelo celular antes da consulta e a ficha cai aqui pronta. O robô registra o envio no histórico dela.</p>';
+      '<p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.55">Ela preenche pelo celular antes da consulta e a ficha cai aqui pronta. O sistema registra o envio no histórico dela.</p>';
   }else if(patTab==="fotos"){
     var regions=["Frontal / entradas","Coroa","Lateral direita","Lateral esquerda","Nuca"];
     body='<h3 class="sec-title" style="font-size:15.5px">Fotos, antes/depois e tricoscopia</h3>'+
@@ -1549,7 +1549,7 @@ function renderPatientDetail(){
       ["Orientações pós-sessão","Cuidados em casa depois de cada sessão"],
       ["Orçamento do tratamento","Pacote, sessões, validade e formas de pagamento"]];
     body='<h3 class="sec-title" style="font-size:15.5px">Laudos e documentos dela</h3>'+
-      '<p class="sec-sub">Toque para ver a prévia. Dá para enviar pelo WhatsApp (QR code) ou por e-mail pelo robô, e guardar assinado na ficha.</p>'+
+      '<p class="sec-sub">Toque para ver a prévia. Dá para enviar pelo WhatsApp (QR code) ou por e-mail pela central de automações, e guardar assinado na ficha.</p>'+
       docs.map(function(d){
         return '<button class="doc-btn" onclick="openDoc(\''+d[0]+'\')"><span>📄 '+d[0]+"<small>"+d[1]+"</small></span><span>Ver prévia →</span></button>";
       }).join("");
@@ -1700,7 +1700,7 @@ function chargeOverdue(){
   openModal("Cobrança pelo WhatsApp","Prévia da mensagem gentil para "+o.name+" (simulação):",
     '<div class="wa-preview"><div class="wa-bubble">Oi, '+esc(o.name.split(" ")[0])+'! 💚 Passando só pra lembrar da parcela de '+money(o.value)+
     ' do seu pacote, que venceu há 3 dias.\n\nSe já pagou, desconsidera, tá? Se quiser, te mando a chave Pix por aqui mesmo. Obrigada!<div class="tick">agora ✓✓</div></div></div>'+
-    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">O robô pode mandar essa cobrança no WhatsApp por QR code e também por e-mail, só com consentimento — e para assim que o pagamento cai.</p>',
+    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">A automação inteligente pode mandar essa cobrança no WhatsApp por QR code e também por e-mail, só com consentimento — e para assim que o pagamento cai.</p>',
     "Entendi");
 }
 
@@ -1753,7 +1753,7 @@ function previewAuto(id){
     '<div class="field" style="margin-top:14px"><label class="f" for="autoMsgEdit">Editar texto da mensagem</label>'+
     '<textarea id="autoMsgEdit" rows="4">'+esc(a.msg)+'</textarea></div>'+
     '<button class="btn small" onclick="saveAutoMsg(\''+a.id+'\')">Salvar texto</button>'+
-    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">Os trechos entre chaves são preenchidos sozinhos. O robô envia pela sessão por QR code, só para quem autorizou.</p>',     "Entendi");
+    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">Os trechos entre chaves são preenchidos sozinhos. A central de automações envia pela sessão por QR code, só para quem autorizou.</p>',     "Entendi");
 }
 
 /* ---------- protocolos, pacotes e serviços ---------- */
@@ -1891,11 +1891,11 @@ $("comandaForm").addEventListener("submit",function(ev){
     '<div class="close-line total"><span>Total · '+esc(c.method)+(c.inst>1?" "+c.inst+"x de "+money(c.per):"")+'</span><span>'+money(c.total)+"</span></div>"+
     '<p style="font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.6">Paciente: '+esc(c.patient)+
     ". O valor já entrou no caixa de hoje"+(c.item.productId?" e o estoque foi baixado":"")+
-    ". O robô pode mandar o recibo pelo WhatsApp (QR code) ou por e-mail.</p>","Perfeito");
+    ". A automação inteligente pode mandar o recibo pelo WhatsApp (QR code) ou por e-mail.</p>","Perfeito");
 });
 
 /* ---------- equipe, permissões e relatórios ---------- */
-var PERMS=["Agenda","Pacientes","Caixa e financeiro","WhatsApp, robô e e-mails","Estoque e vendas","Relatórios"];
+var PERMS=["Agenda","Pacientes","Caixa e financeiro","WhatsApp, automações e e-mails","Estoque e vendas","Relatórios"];
 var team=[
  {name:"Dra. Aline",role:"Profissional responsável",perms:[true,true,true,true,true,true]},
  {name:"Secretária / recepção",role:"Agenda, confirmações e cadastro",perms:[true,true,false,true,false,false]},
@@ -1955,7 +1955,7 @@ function reportPreview(){
 }
 
 
-/* ---------- WhatsApp por QR code + robô Python + e-mails ---------- */
+/* ---------- WhatsApp por QR code + automações + e-mails ---------- */
 var PAT_CONTACT={1:{email:"mariana.costa@exemplo.com",consentWa:true,consentEmail:true},
  2:{email:"juliana.prado@exemplo.com",consentWa:true,consentEmail:true},
  3:{email:"fernanda.lima@exemplo.com",consentWa:true,consentEmail:false},
@@ -2034,7 +2034,7 @@ function renderQrSession(){
   '<p style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px">'+(connected?"Sessão demonstrativa ativa":"QR demonstrativo — não escaneie")+"</p></div>"+
   '<div><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">'+
   '<h2 class="sec-title"><span class="status-dot '+dot+'" aria-hidden="true"></span>'+title+"</h2>"+pill+"</div>"+
-  '<p class="sec-sub" style="margin-top:6px">Sem API oficial da Meta: a clínica conecta o próprio número lendo o QR code, como no WhatsApp Web. O robô em Python usa essa sessão para confirmações, lembretes e triagem.</p>'+
+  '<p class="sec-sub" style="margin-top:6px">Sem API oficial da Meta: a clínica conecta o próprio número lendo o QR code, como no WhatsApp Web. A automação inteligente usa essa sessão para confirmações, lembretes e triagem.</p>'+
   '<div class="grid mini-grid" style="margin-bottom:14px">'+
   '<div class="stat-box"><b>Número conectado</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+(connected?esc(qrSession.number):"—")+"</p></div>"+
   '<div class="stat-box"><b>Última sincronização</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(qrSession.lastSync)+"</p></div>"+
@@ -2072,13 +2072,13 @@ function renderRobot(){
  var errors=robotQueue.filter(function(t){return t.status==="erro"||t.status==="bloqueada"});
  var emailsWaiting=emailQueue.filter(function(e){return e.status==="aguardando"}).length;
  $("robotKpis").innerHTML=
-  '<div class="card kpi"><div class="lbl">🤖 Estado do robô</div><div class="val" style="font-size:23px;padding-top:4px">'+(robotPaused?"Pausado":"Ativo")+'</div><div class="hint">Python · fila com tentativas e registro</div></div>'+
+  '<div class="card kpi"><div class="lbl">⚡ Estado das automações</div><div class="val" style="font-size:23px;padding-top:4px">'+(robotPaused?"Pausado":"Ativo")+'</div><div class="hint">Fila de envios com tentativas e registro</div></div>'+
   '<div class="card kpi"><div class="lbl">▦ WhatsApp (QR code)</div><div class="val" style="font-size:23px;padding-top:4px">'+(qrSession.state==="conectado"?"Conectado":qrSession.state==="conectando"?"Conectando":"Desconectado")+'</div><div class="hint">'+esc(qrSession.number)+" · sync "+esc(qrSession.lastSync)+"</div></div>"+
   '<div class="card kpi"><div class="lbl">⏳ Tarefas aguardando</div><div class="val">'+waiting+'</div><div class="hint">'+emailsWaiting+" e-mail(is) na fila</div></div>"+
   '<div class="card kpi"><div class="lbl">⚠️ Erros / bloqueios</div><div class="val">'+errors.length+'</div><div class="hint">Com motivo e reprocessamento</div></div>';
- $("robotStatePill").textContent=robotPaused?"⏸ Robô pausado":"🤖 Robô ativo";
+ $("robotStatePill").textContent=robotPaused?"⏸ Automações pausadas":"⚡ Automações ativas";
  $("robotStatePill").className="pill "+(robotPaused?"amber":"teal");
- $("pauseRobotBtn").textContent=robotPaused?"▶ Retomar robô":"⏸ Pausar robô";
+ $("pauseRobotBtn").textContent=robotPaused?"▶ Retomar automações":"⏸ Pausar automações";
  $("robotCoverage").innerHTML=["✅ Confirmação ao agendar","🔔 Lembretes 24h e 2h","💆 Pós-sessão e cuidados","🌱 Reativação de inativas","🎂 Aniversário","🧾 Cobrança de vencidos","📋 Envio de anamnese","📄 Laudo e documentos","💬 Triagem humanizada de leads"]
   .map(function(x){return "<span>"+x+"</span>"}).join("");
  $("robotQueue").innerHTML=robotQueue.length?robotQueue.map(taskRow).join(""):'<div class="empty">Fila vazia. 🎉</div>';
@@ -2107,12 +2107,12 @@ function finishTask(t){
  t.status="concluída";t.attempts++;
  robotQueue=robotQueue.filter(function(x){return x.id!==t.id});
  logRobot(t.type+" enviado por "+(t.channel==="WhatsApp"?"WhatsApp (QR code)":"e-mail")+" para "+t.patient+".",true,t.patient);
- recordPatientComm(t.patient,(t.channel==="WhatsApp"?"💬 WhatsApp":"✉️ E-mail")+" — "+t.type.toLowerCase()+" enviado pelo robô (simulação).");
+ recordPatientComm(t.patient,(t.channel==="WhatsApp"?"💬 WhatsApp":"✉️ E-mail")+" — "+t.type.toLowerCase()+" enviado automaticamente (simulação).");
  if(t.emailId){var e=emailQueue.filter(function(x){return x.id===t.emailId})[0];
    if(e){e.status="entregue";e.error="";e.when="agora"}}
  renderRobot();renderEmailQueue();renderPatients();}
 function runNextTask(){
- if(robotPaused){toast("O robô está pausado. Retome para executar a fila.");return}
+ if(robotPaused){toast("As automações estão pausadas. Retome para executar a fila de envios.");return}
  var t=robotQueue.filter(function(x){return x.status==="aguardando"||x.status==="bloqueada"})[0];
  if(!t){toast("Fila vazia — nada para executar. 🎉");return}
  if(t.channel==="WhatsApp"&&qrSession.state!=="conectado"){
@@ -2120,7 +2120,7 @@ function runNextTask(){
    logRobot("Tarefa bloqueada ("+t.type+" para "+t.patient+"): WhatsApp desconectado.",false,t.patient);
    renderRobot();toast("⚠️ WhatsApp desconectado: a tarefa ficou bloqueada na fila.");return}
  t.status="processando";renderRobot();
- setTimeout(function(){finishTask(t);toast("✓ Robô executou: "+t.type+" — "+t.patient+" ("+t.channel+").")},700);}
+ setTimeout(function(){finishTask(t);toast("✓ Envio automático concluído: "+t.type+" — "+t.patient+" ("+t.channel+").")},700);}
 function enqueueRobotTask(type,channel,patient,when,detail,emailId){
  var t={id:nextTaskId++,type:type,channel:channel,patient:patient,when:when||"agora",status:"aguardando",attempts:0,detail:detail||"",emailId:emailId||null};
  robotQueue.push(t);renderRobot();return t;}
@@ -2177,22 +2177,22 @@ function enqueueEmailForPatient(templateId){
  var p=patients.filter(function(x){return x.id===selPatient})[0];if(!p)return;
  var e=enqueueEmail(templateId,p.name,p.email,"agora",p.consentEmail);
  if(e.status==="erro")toast("⚠️ E-mail não entrou na fila de envio: "+e.error+".");
- else toast("✉️ E-mail de "+templateById(templateId).name.toLowerCase()+" na fila do robô para "+p.name.split(" ")[0]+". Veja em Robô e e-mails.");}
+ else toast("✉️ E-mail de "+templateById(templateId).name.toLowerCase()+" na fila de envios automáticos para "+p.name.split(" ")[0]+". Veja em Automações e e-mails.");}
 function enqueueDocWhatsApp(type){
  var p=patients.filter(function(x){return x.id===selPatient})[0];if(!p)return;
  if(!p.consentWa){toast("⚠️ "+p.name.split(" ")[0]+" não autorizou mensagens no WhatsApp.");return}
  enqueueRobotTask("Envio de laudo/documentos","WhatsApp",p.name,"agora",type+" · pela sessão QR code");
- toast("💬 "+type+" entrou na fila do robô para o WhatsApp de "+p.name.split(" ")[0]+".");}
+ toast("💬 "+type+" entrou na fila de envios automáticos para o WhatsApp de "+p.name.split(" ")[0]+".");}
 function sendEmailNow(id){
  var e=emailQueue.filter(function(x){return x.id===id})[0];if(!e||e.status!=="aguardando")return;
- if(robotPaused){toast("O robô está pausado. Retome em Robô e e-mails para enviar.");return}
+ if(robotPaused){toast("As automações estão pausadas. Retome em Automações e e-mails para enviar.");return}
  e.status="enviando";renderEmailQueue();
  setTimeout(function(){
   var task=robotQueue.filter(function(t){return t.emailId===id})[0];
   if(task)finishTask(task);
   else{e.status="entregue";e.when="agora";
    logRobot("E-mail entregue para "+e.patient+" ("+(templateById(e.template)||{}).name+").",true,e.patient);
-   recordPatientComm(e.patient,"✉️ E-mail — "+((templateById(e.template)||{}).name||"mensagem").toLowerCase()+" enviado pelo robô (simulação).");
+   recordPatientComm(e.patient,"✉️ E-mail — "+((templateById(e.template)||{}).name||"mensagem").toLowerCase()+" enviado automaticamente (simulação).");
    renderRobot();renderEmailQueue();renderPatients();}
   renderEmailTemplates();
   toast("✓ E-mail entregue para "+e.patient+" e registrado no histórico dela (simulação).");},650);}
@@ -2214,11 +2214,11 @@ function enqueueAppointmentComms(name,email,service,date,time,consentWa,consentE
 function commHistoryHtml(p){
  var items=[];
  emailQueue.filter(function(e){return e.patient===p.name}).forEach(function(e){
-  items.push({when:e.when,text:"✉️ E-mail — "+((templateById(e.template)||{}).name||e.template)+": "+(e.status==="entregue"?"entregue":e.status==="erro"?"erro ("+(e.error||"falha")+")":"aguardando na fila do robô")});});
+  items.push({when:e.when,text:"✉️ E-mail — "+((templateById(e.template)||{}).name||e.template)+": "+(e.status==="entregue"?"entregue":e.status==="erro"?"erro ("+(e.error||"falha")+")":"aguardando na fila de envios automáticos")});});
  robotHistory.filter(function(h){return h.patient===p.name}).forEach(function(h){
-  items.push({when:h.when,text:(h.ok?"🤖 ":"⚠️ ")+h.text});});
+  items.push({when:h.when,text:(h.ok?"⚡ ":"⚠️ ")+h.text});});
  if(!items.length)return "";
- return '<h3 class="sec-title" style="font-size:15.5px;margin-top:22px">Comunicações do robô</h3>'+
+ return '<h3 class="sec-title" style="font-size:15.5px;margin-top:22px">Comunicações automáticas</h3>'+
   '<p class="sec-sub">WhatsApp por QR code e e-mails registrados automaticamente nesta ficha.</p>'+
   '<ul class="timeline">'+items.slice(0,6).map(function(i){
    return '<li><span class="when">'+esc(i.when)+"</span><br>"+esc(i.text)+"</li>"}).join("")+"</ul>";}
@@ -2228,7 +2228,7 @@ function saveAutoMsg(id){
  toast("✓ Texto da automação “"+a.name+"” salvo (simulação).");}
 $("runNextBtn").onclick=runNextTask;
 $("pauseRobotBtn").onclick=function(){robotPaused=!robotPaused;renderRobot();
- toast(robotPaused?"⏸ Robô pausado. Nada sai até você retomar.":"▶ Robô retomado. A fila voltou a andar.")};
+ toast(robotPaused?"⏸ Automações pausadas. Nada sai até você retomar.":"▶ Automações retomadas. A fila de envios voltou a andar.")};
 $("retryErrorsBtn").onclick=function(){
  var errs=robotQueue.filter(function(t){return t.status==="erro"||t.status==="bloqueada"});
  if(!errs.length){toast("Nenhum erro para reprocessar. 🎉");return}
@@ -2252,7 +2252,7 @@ $("enqueueEmailBtn").onclick=function(){
  var p=patients.filter(function(x){return x.id===parseInt($("emailPatientSel").value)})[0];
  if(!p)return;
  var e=enqueueEmail(t.id,p.name,p.email,"agora",p.consentEmail);
- toast(e.status==="erro"?"⚠️ Não entrou para envio: "+e.error+".":"✉️ E-mail na fila do robô para "+p.name.split(" ")[0]+".");};
+ toast(e.status==="erro"?"⚠️ Não entrou para envio: "+e.error+".":"✉️ E-mail na fila de envios automáticos para "+p.name.split(" ")[0]+".");};
 renderQrSession();renderRobot();renderEmailTemplates();loadEmailEditor();renderEmailQueue();
 
 
