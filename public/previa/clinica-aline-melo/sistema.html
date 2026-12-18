@@ -1,0 +1,2273 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Sistema da Clínica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f8f7; --surface:#ffffff; --surface2:#eef5f3; --ink:#14201d; --muted:#5d6f6a;
+  --line:#dce8e4; --brand:#0c6b5e; --brand2:#0a574c; --brand-soft:#dff2ec;
+  --amber:#b45309; --amber-soft:#fef3c7; --red:#b42318; --red-soft:#fee4e2;
+  --blue:#175cd3; --blue-soft:#e0ebff; --green:#027a48; --green-soft:#d3f8df;
+  --wa:#128c7e; --wa-bg:#e7f0ec; --shadow:0 10px 30px rgba(12,60,50,.08);
+  --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0d1513;--surface:#16211e;--surface2:#1c2a26;--ink:#e8f2ef;--muted:#9db3ac;--line:#2a3b36;
+  --brand:#2dd4bf;--brand2:#5eead4;--brand-soft:#123b34;--amber:#fbbf24;--amber-soft:#3a2c07;
+  --red:#fda29b;--red-soft:#3d1712;--blue:#84adff;--blue-soft:#16294d;--green:#32d583;--green-soft:#0b3524;
+  --wa:#25d366;--wa-bg:#12241f;--shadow:0 10px 30px rgba(0,0,0,.35)}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button,[role="button"],select,summary{min-height:40px}
+input:not([type="checkbox"],[type="radio"]),textarea{min-height:44px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.15}
+p{margin:0}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.app>*,.grid>*{min-width:0}
+/* ---------- sidebar ---------- */
+.side{background:#0a3f36;color:#e6f4f0;padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+@media(prefers-color-scheme:dark){.side{background:#081f1b}}
+.side .mark{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
+.side .mark .dot{width:38px;height:38px;border-radius:12px;background:#14b8a6;display:grid;place-items:center;flex:none}
+.side .mark b{font-size:15px;display:block}
+.side .mark span{font-size:12px;color:#9fd8cb}
+.navbtn{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:transparent;border:0;color:#cfe8e1;
+  padding:11px 12px;border-radius:12px;font-weight:600;font-size:14.5px;min-height:46px}
+.navbtn svg{flex:none}
+.navbtn:hover{background:rgba(255,255,255,.08)}
+.navbtn.on{background:#ffffff;color:#0a3f36}
+.navbtn .count{margin-left:auto;background:#f59e0b;color:#1c1005;font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 8px}
+.side .foot{margin-top:auto;background:rgba(255,255,255,.08);border-radius:14px;padding:13px;font-size:12.5px;line-height:1.5;color:#cfe8e1}
+.side .foot b{color:#fff}
+/* ---------- main ---------- */
+main{padding:26px clamp(16px,3.5vw,40px) 60px;max-width:1240px;width:100%;margin:0 auto}
+.proto{display:flex;gap:10px;align-items:flex-start;background:var(--amber-soft);border:1px solid var(--amber);
+  border-radius:14px;padding:12px 16px;font-size:13.5px;line-height:1.5;margin-bottom:22px}
+.proto b{white-space:nowrap}
+.view{display:none}
+.view.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.view.on{animation:none}html{scroll-behavior:auto}}
+.head{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:20px}
+.head h1{font-size:clamp(24px,3.4vw,34px);font-weight:800;letter-spacing:-.02em}
+.head .sub{color:var(--muted);margin-top:5px;font-size:15px}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:11px 18px;font-weight:700;
+  font-size:14.5px;background:var(--brand);color:#fff;min-height:46px;text-decoration:none}
+@media(prefers-color-scheme:dark){.btn{color:#04231e}}
+.btn:hover{background:var(--brand2)}
+.btn.ghost{background:var(--surface);color:var(--ink);border:1.5px solid var(--line)}
+.btn.ghost:hover{border-color:var(--brand);color:var(--brand)}
+.btn.small{padding:8px 13px;min-height:40px;font-size:13.5px;border-radius:10px}
+.btn.wa{background:var(--wa);color:#fff}
+.btn.danger-ghost{background:transparent;color:var(--red);border:1.5px solid var(--line)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.pad{padding:20px}
+.grid{display:grid;gap:16px}
+.kpis{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+.kpi{padding:18px}
+.kpi .lbl{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;gap:7px}
+.kpi .val{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:8px 0 3px}
+.kpi .hint{font-size:13px;color:var(--muted);line-height:1.45}
+.kpi .hint b{color:var(--green)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.green{background:var(--green-soft);color:var(--green)}
+.pill.amber{background:var(--amber-soft);color:var(--amber)}
+.pill.red{background:var(--red-soft);color:var(--red)}
+.pill.blue{background:var(--blue-soft);color:var(--blue)}
+.pill.teal{background:var(--brand-soft);color:var(--brand)}
+.pill.gray{background:var(--surface2);color:var(--muted)}
+.cols2{grid-template-columns:1.55fr 1fr}
+.sec-title{font-size:17px;font-weight:800;margin-bottom:4px}
+.sec-sub{font-size:13.5px;color:var(--muted);margin-bottom:14px;line-height:1.5}
+.row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:800;
+  display:grid;place-items:center;font-size:14px;flex:none}
+.row .grow{flex:1;min-width:0}
+.row .name{font-weight:700;font-size:15px}
+.row .meta{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45}
+.time{font-weight:800;font-size:15px;min-width:52px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.quick button{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:15px 14px;text-align:left;
+  font-weight:700;font-size:14.5px;display:flex;flex-direction:column;gap:8px;min-height:64px}
+.quick button:hover{border-color:var(--brand);color:var(--brand)}
+.quick small{font-weight:500;color:var(--muted);font-size:12.5px;line-height:1.4}
+/* forms */
+label.f{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
+.field{margin-bottom:14px}
+input[type=text],input[type=tel],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{
+  width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 13px;background:var(--surface);font-size:15px}
+textarea{resize:vertical;min-height:74px}
+input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px var(--brand-soft)}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 15px;font-weight:700;font-size:13.5px;min-height:40px}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+@media(prefers-color-scheme:dark){.chip.on{color:#04231e}}
+/* whatsapp preview */
+.wa-preview{background:var(--wa-bg);border-radius:14px;padding:16px}
+.wa-bubble{background:var(--surface);border-radius:4px 14px 14px 14px;padding:13px 15px;font-size:14px;line-height:1.6;
+  box-shadow:0 1px 3px rgba(0,0,0,.12);white-space:pre-line;max-width:92%}
+.wa-bubble .tick{color:var(--blue);font-size:12px;text-align:right;margin-top:5px}
+.reminder{display:flex;gap:10px;align-items:flex-start;background:var(--blue-soft);border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55;margin-top:12px}
+/* patients */
+.pat-grid{grid-template-columns:1fr 1.35fr;align-items:start}
+.pat-item{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:13px 4px;display:flex;gap:12px;align-items:center;min-height:56px;border-radius:8px}
+.pat-item:first-of-type{border-top:0}
+.pat-item:hover{background:var(--surface2)}
+.pat-item.sel{background:var(--brand-soft)}
+.progress{height:9px;background:var(--surface2);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--brand);border-radius:99px;transition:width .3s}
+.attach{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--brand);border-radius:12px;padding:13px 15px;
+  font-weight:700;font-size:14px;cursor:pointer;background:var(--brand-soft);color:var(--brand);min-height:52px}
+.attach input{display:none}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{position:relative;padding:0 0 16px 24px;font-size:14px;line-height:1.55}
+.timeline li::before{content:"";position:absolute;left:4px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--brand)}
+.timeline li::after{content:"";position:absolute;left:8px;top:19px;bottom:0;width:1.5px;background:var(--line)}
+.timeline li:last-child::after{display:none}
+.timeline .when{color:var(--muted);font-size:12.5px;font-weight:700}
+/* finance */
+.fin-grid{grid-template-columns:1.55fr 1fr;align-items:start}
+.money-in{color:var(--green);font-weight:800}
+.money-out{color:var(--red);font-weight:800}
+.close-line{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}
+.close-line:first-of-type{border-top:0}
+.close-line.total{font-weight:800;font-size:16.5px}
+/* whatsapp / leads */
+.lead-grid{grid-template-columns:300px 1.4fr 1fr;align-items:start}
+.lead-item{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:13px 4px;display:flex;gap:11px;min-height:56px;border-radius:8px}
+.lead-item:first-of-type{border-top:0}
+.lead-item.sel{background:var(--brand-soft)}
+.chat{background:var(--wa-bg);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:460px;overflow-y:auto}
+.msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.55;white-space:pre-line}
+.msg.bot{background:var(--surface);border-radius:4px 14px 14px 14px;align-self:flex-start;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.msg.patient{background:#d9f8c4;color:#17301a;border-radius:14px 4px 14px 14px;align-self:flex-end}
+@media(prefers-color-scheme:dark){.msg.patient{background:#14532d;color:#dcfce7}}
+.msg.clinic{background:var(--brand);color:#fff;border-radius:14px 4px 14px 14px;align-self:flex-end}
+@media(prefers-color-scheme:dark){.msg.clinic{color:#04231e}}
+.msg .who{display:block;font-size:11px;font-weight:800;opacity:.65;margin-bottom:3px;text-transform:uppercase;letter-spacing:.04em}
+.chat-input{display:flex;gap:9px;margin-top:12px}
+.chat-input input{flex:1}
+.summary-list{list-style:none;margin:0;padding:0;font-size:14px}
+.summary-list li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--line);line-height:1.45}
+.summary-list li:first-child{border-top:0}
+.summary-list span{color:var(--muted)}
+.summary-list b{text-align:right}
+/* captacao */
+.partners{grid-template-columns:repeat(3,1fr)}
+.partner{padding:18px;display:flex;flex-direction:column;gap:9px}
+.partner h3{font-size:16px}
+.score{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700}
+.score .progress{flex:1}
+.funnel{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.funnel .stage{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+.funnel .n{font-size:26px;font-weight:800}
+.funnel .t{font-size:12.5px;color:var(--muted);font-weight:700;margin-top:2px}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.filters .field{margin:0;flex:1;min-width:170px}
+/* modal + toast */
+.overlay{position:fixed;inset:0;background:rgba(6,25,21,.55);display:none;place-items:center;padding:18px;z-index:60}
+.overlay.on{display:grid}
+.modal{background:var(--surface);border-radius:20px;max-width:520px;width:100%;max-height:88vh;overflow-y:auto;padding:24px;box-shadow:var(--shadow)}
+.modal h2{font-size:20px;margin-bottom:6px}
+.toast{position:fixed;left:50%;transform:translate(-50%,20px);bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:#0a3f36;color:#eafff8;padding:13px 20px;border-radius:13px;font-weight:700;font-size:14.5px;opacity:0;pointer-events:none;
+  transition:.25s;z-index:80;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.empty{padding:26px;text-align:center;color:var(--muted);font-size:14.5px;line-height:1.6}
+
+.bottomnav{display:none}
+.side{overflow-y:auto}
+.linklike{background:none;border:0;padding:0;font-weight:700;font-size:15px;color:var(--brand);text-align:left;min-height:0;text-decoration:underline;text-underline-offset:3px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.tabbtn{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:9px 15px;font-weight:700;font-size:13.5px;min-height:42px}
+.tabbtn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+@media(prefers-color-scheme:dark){.tabbtn.on{color:#04231e}}
+.mini-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.mini-grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+
+/* QR code, robô Python e e-mails */
+.qr-layout{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:center}
+.qr-box{width:190px;height:190px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;place-items:center;margin:0 auto}
+.qr-grid{display:grid;grid-template-columns:repeat(21,1fr);gap:1px;width:162px;height:162px}
+.qr-grid i{background:#fff}.qr-grid i.on{background:#111}
+.qr-ok{text-align:center;color:var(--green);font-weight:800;line-height:1.45}
+.qr-ok .bigcheck{width:74px;height:74px;border-radius:50%;background:var(--green-soft);display:grid;place-items:center;font-size:38px;margin:0 auto 10px}
+.status-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--green);margin-right:7px;box-shadow:0 0 0 4px var(--green-soft)}
+.status-dot.off{background:var(--red);box-shadow:0 0 0 4px var(--red-soft)}
+.status-dot.wait{background:var(--amber);box-shadow:0 0 0 4px var(--amber-soft)}
+.alert-box{display:none;gap:11px;align-items:flex-start;background:var(--red-soft);border:1px solid var(--red);color:var(--ink);border-radius:14px;padding:13px 16px;font-size:13.5px;line-height:1.55;margin-bottom:20px}
+.alert-box.on{display:flex}
+.notice-box{background:var(--amber-soft);border:1px solid var(--amber);border-radius:13px;padding:12px 15px;font-size:13px;line-height:1.6}
+.task-row{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--line)}
+.task-row:first-of-type{border-top:0}
+.task-ico{width:42px;height:42px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:19px;flex:none}
+.log-list{list-style:none;margin:0;padding:0;font-size:13.5px;line-height:1.55}
+.log-list li{padding:10px 0;border-top:1px solid var(--line)}
+.log-list li:first-child{border-top:0}
+.log-list .when{color:var(--muted);font-size:12px;font-weight:800}
+.coverage{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.coverage span{background:var(--surface2);border-radius:11px;padding:11px 12px;font-size:13px;font-weight:700;line-height:1.45}
+.email-preview{background:var(--surface2);border-radius:13px;padding:16px;font-size:14px;line-height:1.65;white-space:pre-line}
+@media(max-width:760px){.qr-layout{grid-template-columns:1fr}.coverage{grid-template-columns:1fr 1fr}}
+@media(max-width:1020px){.mini-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.mini-grid,.mini-grid2{grid-template-columns:1fr}}
+.stat-box{background:var(--surface2);border-radius:13px;padding:15px}
+.stat-box .big{font-size:26px;font-weight:800}
+.session-num{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none;background:var(--surface2);color:var(--muted)}
+.session-num.done{background:var(--green-soft);color:var(--green)}
+.session-num.next{background:var(--brand);color:#fff}
+.photo-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.photo-box{border-radius:14px;min-height:170px;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff;font-weight:700;
+ background:linear-gradient(160deg,#8a6a52,#5d4433 55%,#3d2c20)}
+.photo-box.after{background:linear-gradient(160deg,#a8845f,#77573c 55%,#4c3826)}
+.photo-box small{font-weight:500;opacity:.9}
+.bar-row{display:grid;grid-template-columns:130px 1fr 52px;gap:10px;align-items:center;font-size:13.5px;padding:7px 0}
+.toggle-btn{min-width:118px;justify-content:center}
+.linkbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--surface2);border:1.5px dashed var(--brand);
+ border-radius:13px;padding:13px 15px;font-weight:700;word-break:break-all}
+.doc-btn{width:100%;text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:13px;
+ padding:14px 16px;font-weight:700;display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:54px;margin-bottom:10px}
+.doc-btn:hover{border-color:var(--brand);color:var(--brand)}
+.doc-btn small{display:block;font-weight:500;color:var(--muted);margin-top:2px}
+.perm-chip{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-weight:700;font-size:12.5px;min-height:38px;color:var(--muted)}
+.perm-chip.on{background:var(--green-soft);border-color:var(--green);color:var(--green)}
+.stock-btn{width:42px;height:42px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface);font-size:19px;font-weight:800}
+.section-gap{margin-top:22px}
+.auto-metrics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+@media(max-width:1020px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .cols2,.fin-grid,.pat-grid{grid-template-columns:1fr}
+  .lead-grid{grid-template-columns:1fr}
+  .partners{grid-template-columns:repeat(2,1fr)}
+  .quick{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:760px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  main{padding:18px 14px 175px}
+  .partners{grid-template-columns:1fr}
+  .funnel{grid-template-columns:repeat(2,1fr)}
+  .frow{grid-template-columns:1fr}
+  .proto b{white-space:normal}
+  .row{flex-wrap:wrap}
+  .time{min-width:auto}
+  .kpi .val{font-size:23px}
+  .kpi{padding:14px}
+  .bottomnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:50;
+    background:var(--surface);border-top:1px solid var(--line);
+    padding:6px 2px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .bottomnav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;
+    font-size:10px;font-weight:700;color:var(--muted);padding:4px 0;min-height:46px;border-radius:10px}
+  .bottomnav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bottomnav button.on{color:var(--brand);background:var(--brand-soft)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Menu principal">
+    <div class="mark">
+      <span class="dot" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 21c-4-3.5-7-6.6-7-10.5A7 7 0 0 1 12 4a7 7 0 0 1 7 6.5C19 14.4 16 17.5 12 21z"/><path d="M12 8v6M9 11h6"/></svg></span>
+      <span><b>Gestão da clínica</b><span>simples, pra uma pessoa só</span></span>
+    </div>
+    <nav id="sideNav"></nav>
+    <div class="foot"><b>Protótipo para validação.</b><br>Todos os nomes e valores são fictícios. Nada aqui envia mensagem de verdade.</div>
+  </aside>
+
+  <main>
+    <div class="proto" role="note">
+      <span aria-hidden="true">🧪</span>
+      <p><b>Protótipo para validação</b> — dados fictícios de demonstração. O WhatsApp fica conectado por <b>QR code</b> (sem API oficial da Meta) e um <b>robô em Python</b> cuida das tarefas e dos e-mails. Aqui tudo é simulação: nada é enviado de verdade.</p>
+    </div>
+
+    <div class="alert-box" id="qrAlert" role="alert">
+      <span aria-hidden="true">⚠️</span>
+      <p style="flex:1"><b>WhatsApp desconectado.</b> As mensagens do robô ficam aguardando na fila até reconectar pelo QR code. Os e-mails continuam normalmente.</p>
+      <button class="btn small" data-go="whatsapp">Reconectar</button>
+    </div>
+
+    <!-- ============ VISÃO GERAL ============ -->
+    <section class="view on" id="view-inicio">
+      <div class="head">
+        <div>
+          <h1>Hoje na clínica</h1>
+          <p class="sub">Quinta-feira, 17 de dezembro · tudo que precisa da sua atenção, numa tela só.</p>
+        </div>
+        <button class="btn" data-go="agenda" data-focus-new>+ Novo agendamento</button>
+      </div>
+
+      <div class="grid kpis">
+        <div class="card kpi"><div class="lbl">📅 Consultas hoje</div><div class="val" id="kpiConsultas">5</div><div class="hint" id="kpiConsultasHint">3 confirmadas · 2 aguardando</div></div>
+        <div class="card kpi"><div class="lbl">⏳ Confirmações pendentes</div><div class="val" id="kpiPendentes">2</div><div class="hint">O lembrete automático sai 24h e 2h antes</div></div>
+        <div class="card kpi"><div class="lbl">💰 Caixa de hoje</div><div class="val" id="kpiCaixa">R$ 1.560</div><div class="hint" id="kpiCaixaHint"><b>R$ 890</b> recebido · R$ 850 a receber · −R$ 180 de saídas</div></div>
+        <div class="card kpi"><div class="lbl">🌱 Leads novos</div><div class="val">4</div><div class="hint">3 do anúncio · 1 indicação · 1 prioritário</div></div>
+      </div>
+
+      <div class="quick">
+        <button data-go="agenda">📅 Agendar consulta<small>Confirmação no WhatsApp sai na hora</small></button>
+        <button data-go="whatsapp">💬 Triagem do WhatsApp<small>Quem chegou pelo anúncio, já filtrado</small></button>
+        <button data-go="financeiro">🧾 Lançar no caixa<small>Entrada ou saída em poucos segundos</small></button>
+        <button data-go="captacao">🤝 Buscar parceiros<small>Academias e salões da região</small></button>
+        <button data-go="vendas">🛒 Abrir comanda / venda<small>Pacote, produto ou serviço, com parcelas</small></button>
+        <button data-go="tratamentos">💆 Protocolos e pacotes<small>Sessões, validade e preço num lugar só</small></button>
+        <button data-go="automacoes">🤖 Robô Python e e-mails<small>Fila, próximos envios, erros e modelos</small></button>
+        <button data-go="whatsapp">▦ WhatsApp por QR code<small>Status da sessão e reconexão</small></button>
+        <button data-go="equipe">👥 Equipe e relatórios<small>Permissões da secretária e números do mês</small></button>
+      </div>
+
+      <div class="grid cols2">
+        <div class="card pad">
+          <h2 class="sec-title">Consultas de hoje</h2>
+          <p class="sec-sub">Toque em confirmar quando a paciente responder no WhatsApp.</p>
+          <div id="todayList"></div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card pad">
+            <h2 class="sec-title">Receita do mês</h2>
+            <p class="sec-sub">Dezembro (demonstração)</p>
+            <div style="font-size:30px;font-weight:800">R$ 18.430</div>
+            <div class="progress" style="margin:12px 0 8px"><i style="width:74%"></i></div>
+            <p style="font-size:13.5px;color:var(--muted)">74% da meta de R$ 25.000 · faltam 14 dias</p>
+            <div class="close-line" style="margin-top:10px"><span>Consultas realizadas</span><b>62</b></div>
+            <div class="close-line"><span>Pacientes novas</span><b>19</b></div>
+            <div class="close-line"><span>Faltas no mês</span><b>3</b></div>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">Leads esperando você</h2>
+            <p class="sec-sub">A triagem já fez as perguntas. Falta só agendar.</p>
+            <div id="homeLeads"></div>
+            <button class="btn ghost small" data-go="whatsapp" style="margin-top:12px">Abrir triagem →</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid cols2 section-gap">
+        <div class="card pad">
+          <h2 class="sec-title">🎂 Aniversariantes próximos</h2>
+          <p class="sec-sub">A automação de aniversário manda a mensagem sozinha — aqui você só confere.</p>
+          <div id="birthdayList"></div>
+        </div>
+        <div class="card pad">
+          <h2 class="sec-title">📌 Pendências que precisam de você</h2>
+          <p class="sec-sub">Tudo que está esperando uma decisão, com atalho direto pra resolver.</p>
+          <div id="pendingList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ AGENDA ============ -->
+    <section class="view" id="view-agenda">
+      <div class="head">
+        <div>
+          <h1>Agenda</h1>
+          <p class="sub">Agendou, a paciente recebe a confirmação no WhatsApp na hora — e o lembrete antes da consulta.</p>
+        </div>
+      </div>
+      <div class="chips" id="dayChips" style="margin-bottom:16px" role="tablist" aria-label="Dia da agenda"></div>
+      <div class="grid cols2" style="align-items:start">
+        <div class="card pad">
+          <h2 class="sec-title" id="agendaTitle">Quinta, 17 de dezembro</h2>
+          <p class="sec-sub" id="agendaSub"></p>
+          <div id="agendaList"></div>
+        </div>
+        <form class="card pad" id="apptForm">
+          <h2 class="sec-title">Novo agendamento</h2>
+          <p class="sec-sub">Preencha e salve. A mensagem de confirmação é gerada automaticamente.</p>
+          <div class="field"><label class="f" for="apName">Nome da paciente</label>
+            <input type="text" id="apName" placeholder="Ex.: Mariana Costa" required></div>
+          <div class="frow">
+            <div class="field"><label class="f" for="apPhone">WhatsApp</label>
+              <input type="tel" id="apPhone" placeholder="(13) 9 9999-9999"></div>
+            <div class="field"><label class="f" for="apService">Serviço</label>
+              <select id="apService">
+                <option>Avaliação capilar</option><option>Consulta de retorno</option>
+                <option>Terapia capilar</option><option>Mesoterapia</option>
+                <option>Laser de baixa potência</option><option>Primeira consulta</option>
+              </select></div>
+          </div>
+          <div class="field"><label class="f" for="apEmail">E-mail da paciente</label>
+            <input type="text" id="apEmail" placeholder="nome@exemplo.com"></div>
+          <div class="frow">
+            <div class="field"><label class="f" for="apConsentWa">Autorizou mensagens no WhatsApp?</label>
+              <select id="apConsentWa"><option value="sim">Sim, autorizou</option><option value="nao">Não autorizou</option></select></div>
+            <div class="field"><label class="f" for="apConsentEmail">Autorizou e-mails da clínica?</label>
+              <select id="apConsentEmail"><option value="sim">Sim, autorizou</option><option value="nao">Não autorizou</option></select></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label class="f" for="apDate">Data</label>
+              <input type="date" id="apDate" value="2026-12-18" required></div>
+            <div class="field"><label class="f" for="apTime">Horário</label>
+              <input type="time" id="apTime" value="10:00" required></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label class="f" for="apPro">Profissional</label>
+              <select id="apPro"><option>Dra. Aline</option><option>Equipe clínica</option></select></div>
+            <div class="field"><label class="f" for="apValue">Valor (R$)</label>
+              <input type="number" id="apValue" value="250" min="0" step="10"></div>
+          </div>
+          <button class="btn" type="submit" style="width:100%;justify-content:center">Salvar e gerar confirmação</button>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.5">Ao salvar, o robô em Python coloca na fila a confirmação e os lembretes de 24h e 2h antes no WhatsApp (QR code) e o e-mail de confirmação — só para quem autorizou cada canal. Simulação.</p>
+        </form>
+      </div>
+      <div class="card pad section-gap">
+        <h2 class="sec-title">🔗 Agendamento online e cadastro de paciente</h2>
+        <p class="sec-sub">Dois links públicos pra colocar na bio do Instagram e no Google. A paciente escolhe serviço e horário, se cadastra sozinha e já cai na sua agenda — com confirmação automática no WhatsApp.</p>
+        <div class="grid mini-grid2">
+          <div>
+            <label class="f">Link de agendamento online</label>
+            <div class="linkbox"><span style="flex:1">clinica.exemplo/agendar</span>
+              <button class="btn small" onclick="copyLink('clinica.exemplo/agendar')">Copiar link</button></div>
+            <label class="f" style="margin-top:16px">Link de cadastro de paciente nova</label>
+            <div class="linkbox"><span style="flex:1">clinica.exemplo/cadastro</span>
+              <button class="btn small" onclick="copyLink('clinica.exemplo/cadastro')">Copiar link</button></div>
+            <p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">Links de demonstração. Na versão real, eles ficam no domínio da clínica e o cadastro já cria a ficha da paciente com a anamnese para preencher.</p>
+          </div>
+          <div>
+            <label class="f">Serviços que aparecem no link (toque para ligar/desligar)</label>
+            <div class="chips" id="onlineServices"></div>
+            <label class="f" style="margin-top:16px">Horários oferecidos online</label>
+            <div class="chips" id="onlineTimes"></div>
+            <button class="btn ghost small" style="margin-top:16px" onclick="previewOnline()">👀 Ver como a paciente enxerga</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PACIENTES ============ -->
+    <section class="view" id="view-pacientes">
+      <div class="head">
+        <div>
+          <h1>Pacientes</h1>
+          <p class="sub">Clique no nome da paciente para abrir a ficha completa: sessões, pacotes, anamnese, fotos, protocolos, documentos e financeiro dela.</p>
+        </div>
+        <button class="btn" id="newPatientBtn">+ Nova paciente</button>
+      </div>
+      <div class="grid pat-grid">
+        <div class="card pad">
+          <div class="field" style="margin-bottom:8px">
+            <label class="f" for="patSearch">Buscar paciente</label>
+            <input type="search" id="patSearch" placeholder="Digite o nome…"></div>
+          <div class="field" style="margin-bottom:8px">
+            <label class="f" for="patClassFilter">Classificação da paciente</label>
+            <select id="patClassFilter"><option value="">Todas</option><option>VIP</option><option>Em tratamento</option><option>Nova</option><option>Retorno</option><option>Inativa</option></select>
+          </div>
+          <div id="patList"></div>
+        </div>
+        <div class="card pad" id="patDetail"></div>
+      </div>
+    </section>
+
+    <!-- ============ FINANCEIRO ============ -->
+    <section class="view" id="view-financeiro">
+      <div class="head">
+        <div>
+          <h1>Financeiro e caixa</h1>
+          <p class="sub">O que entrou, o que saiu e o que ainda falta receber — sem planilha.</p>
+        </div>
+        <button class="btn" id="closeDayBtn">Fechar o caixa do dia</button>
+      </div>
+      <div class="grid kpis">
+        <div class="card kpi"><div class="lbl">⬆️ Entradas hoje</div><div class="val money-in" id="finIn">R$ 890</div><div class="hint">4 recebimentos</div></div>
+        <div class="card kpi"><div class="lbl">⬇️ Saídas hoje</div><div class="val money-out" id="finOut">R$ 180</div><div class="hint">Produtos e material</div></div>
+        <div class="card kpi"><div class="lbl">🧾 Saldo do dia</div><div class="val" id="finSaldo">R$ 710</div><div class="hint">Entradas menos saídas</div></div>
+        <div class="card kpi"><div class="lbl">📆 Receita do mês</div><div class="val">R$ 18.430</div><div class="hint">Meta R$ 25.000 · 74%</div></div>
+      </div>
+      <div class="grid fin-grid">
+        <div class="grid" style="align-content:start">
+          <div class="card pad">
+            <h2 class="sec-title">Movimentações de hoje</h2>
+            <p class="sec-sub">Quinta, 17 de dezembro (demonstração)</p>
+            <div id="finList"></div>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">Contas a receber</h2>
+            <p class="sec-sub">Quem ainda não pagou. Toque em “Recebi” quando cair.</p>
+            <div id="receivables"></div>
+          </div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <form class="card pad" id="finForm">
+            <h2 class="sec-title">Lançar no caixa</h2>
+            <p class="sec-sub">Leva menos de 10 segundos.</p>
+            <div class="chips" id="finTypeChips" style="margin-bottom:14px">
+              <button type="button" class="chip on" data-type="in">⬆️ Entrada</button>
+              <button type="button" class="chip" data-type="out">⬇️ Saída</button>
+            </div>
+            <div class="field"><label class="f" for="finDesc">Descrição</label>
+              <input type="text" id="finDesc" placeholder="Ex.: Consulta — Mariana Costa" required></div>
+            <div class="frow">
+              <div class="field"><label class="f" for="finValue">Valor (R$)</label>
+                <input type="number" id="finValue" min="0" step="0.01" placeholder="250" required></div>
+              <div class="field"><label class="f" for="finMethod">Forma de pagamento</label>
+                <select id="finMethod"><option>Pix</option><option>Cartão de crédito</option>
+                <option>Cartão de débito</option><option>Dinheiro</option><option>Transferência</option></select></div>
+            </div>
+            <button class="btn" type="submit" style="width:100%;justify-content:center">Lançar</button>
+          </form>
+          <div class="card pad">
+            <h2 class="sec-title">Fechamento do dia</h2>
+            <p class="sec-sub">Resumo por forma de pagamento</p>
+            <div id="closeSummary"></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid cols2 section-gap" style="align-items:start">
+        <div class="card pad">
+          <h2 class="sec-title">📤 Contas a pagar</h2>
+          <p class="sec-sub">O que vence nos próximos dias. Toque em “Paguei” e sai do caixa na hora.</p>
+          <div id="payables"></div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card pad">
+            <h2 class="sec-title">⏰ Cobrança de vencidos</h2>
+            <p class="sec-sub">Quem passou do vencimento recebe um lembrete gentil no WhatsApp, com o valor e a chave Pix.</p>
+            <div id="overdueList"></div>
+            <button class="btn wa small" style="margin-top:12px" onclick="chargeOverdue()">💬 Cobrar vencidos no WhatsApp</button>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">🤝 Comissões do mês</h2>
+            <p class="sec-sub">Calculadas sozinhas a partir das vendas e sessões realizadas.</p>
+            <div id="commissions"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WHATSAPP / LEADS ============ -->
+    <section class="view" id="view-whatsapp">
+      <div class="head">
+        <div>
+          <h1>WhatsApp e leads</h1>
+          <p class="sub">Quem chega pelo anúncio é recebido com uma conversa leve, uma pergunta por vez — e você recebe o resumo pronto pra agendar.</p>
+        </div>
+        <span class="pill teal" id="waHeadStatus">▦ Conectado por QR code · simulação</span>
+      </div>
+      <div class="card pad" style="margin-bottom:16px" id="qrCard"></div>
+      <div class="grid lead-grid">
+        <div class="card pad">
+          <h2 class="sec-title">Chegaram agora</h2>
+          <p class="sec-sub">Novos contatos do tráfego pago e indicações</p>
+          <div id="leadList"></div>
+        </div>
+        <div class="card pad">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:6px">
+            <h2 class="sec-title" id="chatTitle">Conversa com Camila R.</h2>
+            <span class="pill teal" id="botStatus">🤖 Triagem automática ativa</span>
+          </div>
+          <p class="sec-sub">Simule as respostas da paciente tocando nas opções — é assim que ela veria no WhatsApp dela.</p>
+          <div class="chat" id="chatBox" aria-live="polite"></div>
+          <div class="chips" id="quickReplies" style="margin-top:12px"></div>
+          <form class="chat-input" id="chatForm">
+            <input type="text" id="chatInput" placeholder="Escreva como a paciente responderia…" aria-label="Mensagem">
+            <button class="btn wa" type="submit">Enviar</button>
+          </form>
+          <div class="actions" style="margin-top:14px">
+            <button class="btn ghost small" id="assumeBtn">✋ Assumir a conversa manualmente</button>
+            <button class="btn ghost small" id="restartChatBtn">↺ Recomeçar simulação</button>
+          </div>
+        </div>
+        <div class="card pad">
+          <h2 class="sec-title">Resumo automático</h2>
+          <p class="sec-sub">Montado pela triagem, pra você decidir em segundos.</p>
+          <div id="leadSummary"></div>
+          <button class="btn" id="leadToApptBtn" style="width:100%;justify-content:center;margin-top:16px" disabled>
+            Transformar em agendamento</button>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.5" id="leadToApptHint">
+            O botão libera quando a triagem terminar. Você pode assumir a conversa a qualquer momento.</p>
+        </div>
+      </div>
+      <div class="card pad section-gap">
+        <h2 class="sec-title">🔔 Central de automações do WhatsApp</h2>
+        <p class="sec-sub">Todas as mensagens automáticas num lugar só — nada escondido em outro menu. Ligue ou pause com um toque e veja o resultado de cada uma. O robô em Python envia pela sessão conectada por QR code e registra cada tarefa na fila.</p>
+        <div class="grid kpis" style="margin-bottom:6px" id="autoKpis"></div>
+        <div class="grid mini-grid" id="autoGrid"></div>
+        <div class="notice-box" style="margin-top:16px">Uso responsável: a conexão por QR code é <b>não oficial</b>, pode desconectar e pede cuidado com o número. Envie só para quem autorizou ou já tem relação com a clínica — nada de disparo em massa para quem não consentiu.</div>
+      </div>
+    </section>
+
+    <!-- ============ ROBÔ PYTHON E E-MAILS ============ -->
+    <section class="view" id="view-automacoes">
+      <div class="head">
+        <div>
+          <h1>Robô Python e e-mails</h1>
+          <p class="sub">O robô organiza a fila, envia no horário, tenta de novo quando falha e deixa tudo registrado — no WhatsApp por QR code e no e-mail.</p>
+        </div>
+        <span class="pill amber">Simulação · nenhum envio real</span>
+      </div>
+      <div class="grid kpis" id="robotKpis"></div>
+      <div class="card pad" style="margin-bottom:16px">
+        <h2 class="sec-title">O que o robô cobre</h2>
+        <p class="sec-sub">Cada item vira uma tarefa na fila, com canal, horário, tentativas e registro no histórico da paciente.</p>
+        <div class="coverage" id="robotCoverage"></div>
+      </div>
+      <div class="grid cols2" style="align-items:start;margin-bottom:16px">
+        <div class="card pad">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start">
+            <div><h2 class="sec-title">Fila de tarefas do robô</h2>
+            <p class="sec-sub">Na ordem em que serão executadas. Tarefas de WhatsApp aguardam a sessão por QR code; e-mails não dependem dela.</p></div>
+            <span class="pill teal" id="robotStatePill">🤖 Robô ativo</span>
+          </div>
+          <div class="actions" style="margin-bottom:8px">
+            <button class="btn small" id="runNextBtn">▶ Executar próxima tarefa</button>
+            <button class="btn small ghost" id="pauseRobotBtn">⏸ Pausar robô</button>
+            <button class="btn small ghost" id="retryErrorsBtn">↺ Reprocessar erros</button>
+          </div>
+          <div id="robotQueue"></div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card pad">
+            <h2 class="sec-title">Próximos envios</h2>
+            <p class="sec-sub">Os três próximos da fila, para você conferir antes de saírem.</p>
+            <div id="robotNext"></div>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">Erros que precisam de atenção</h2>
+            <p class="sec-sub">O robô mostra o motivo e permite reprocessar sem apagar o registro.</p>
+            <div id="robotErrors"></div>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">Histórico de execução</h2>
+            <p class="sec-sub">O que o robô já fez, com horário e resultado.</p>
+            <ul class="log-list" id="robotHistory"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="head" style="margin-top:28px">
+        <div>
+          <h1 style="font-size:clamp(22px,3vw,30px)">Automações de e-mail</h1>
+          <p class="sub">Modelos editáveis para clientes que autorizaram. Cada envio entra na fila e fica registrado na ficha da paciente.</p>
+        </div>
+      </div>
+      <div class="grid mini-grid" id="emailTemplates" style="margin-bottom:16px"></div>
+      <div class="grid cols2" style="align-items:start">
+        <form class="card pad" id="emailEditor">
+          <h2 class="sec-title">Editar modelo e colocar na fila</h2>
+          <p class="sec-sub">Use {nome}, {data}, {hora}, {servico}, {valor} e {link}: o robô preenche com os dados da paciente.</p>
+          <div class="frow">
+            <div class="field"><label class="f" for="emailTemplateSel">Modelo</label><select id="emailTemplateSel"></select></div>
+            <div class="field"><label class="f" for="emailPatientSel">Paciente</label><select id="emailPatientSel"></select></div>
+          </div>
+          <div class="field"><label class="f" for="emailSubject">Assunto</label><input type="text" id="emailSubject"></div>
+          <div class="field"><label class="f" for="emailBody">Texto do e-mail</label><textarea id="emailBody" rows="7"></textarea></div>
+          <div class="actions">
+            <button class="btn small" type="submit">Salvar modelo</button>
+            <button class="btn small ghost" type="button" id="previewEmailBtn">Ver prévia</button>
+            <button class="btn small ghost" type="button" id="enqueueEmailBtn">Colocar na fila</button>
+          </div>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:11px;line-height:1.55">Sem consentimento de e-mail, o robô não envia: a tarefa fica marcada como erro para você corrigir o cadastro.</p>
+        </form>
+        <div class="card pad">
+          <h2 class="sec-title">Fila de e-mails</h2>
+          <p class="sec-sub">Status de cada envio: aguardando, entregue ou erro. Simule o envio para ver o registro cair no histórico da paciente.</p>
+          <div id="emailQueue"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CAPTAÇÃO ============ -->
+    <section class="view" id="view-captacao">
+      <div class="head">
+        <div>
+          <h1>Captação de parceiros</h1>
+          <p class="sub">Academias, salões e lojas que podem indicar pacientes pra clínica — com nota de oportunidade e funil de contato.</p>
+        </div>
+        <span class="pill amber">Busca demonstrativa</span>
+      </div>
+      <div class="funnel" id="funnel"></div>
+      <div class="card pad" style="margin-bottom:16px">
+        <div class="filters">
+          <div class="field"><label class="f" for="capSearch">Buscar parceiro</label>
+            <input type="search" id="capSearch" placeholder="Nome do negócio…"></div>
+          <div class="field"><label class="f" for="capType">Tipo de negócio</label>
+            <select id="capType"><option value="">Todos</option><option>Academia</option><option>Salão de beleza</option>
+            <option>Barbearia</option><option>Clínica de estética</option><option>Loja de suplementos</option></select></div>
+          <div class="field"><label class="f" for="capBairro">Bairro</label>
+            <select id="capBairro"><option value="">Todos</option><option>Centro</option><option>Boqueirão</option>
+            <option>Ocian</option><option>Tupi</option><option>Caiçara</option></select></div>
+        </div>
+        <p style="font-size:13px;color:var(--muted);line-height:1.55">Nesta demonstração a lista é fictícia. Na versão real, a busca varre os negócios da região e pontua quem tem mais chance de virar parceiro de indicação.</p>
+      </div>
+      <div class="grid partners" id="partnerGrid"></div>
+    </section>
+
+    <!-- ============ TRATAMENTOS ============ -->
+    <section class="view" id="view-tratamentos">
+      <div class="head">
+        <div>
+          <h1>Tratamentos, protocolos e pacotes</h1>
+          <p class="sub">Os protocolos da clínica com etapas, produtos e frequência — e os pacotes e serviços com sessões, validade e preço.</p>
+        </div>
+        <button class="btn" onclick="document.getElementById('protoName').focus()">+ Novo protocolo</button>
+      </div>
+
+      <h2 class="sec-title" style="font-size:19px;margin-bottom:12px">Protocolos próprios da clínica</h2>
+      <div class="grid mini-grid" id="protocolGrid" style="margin-bottom:26px"></div>
+
+      <div class="grid cols2" style="align-items:start;margin-bottom:26px">
+        <form class="card pad" id="protoForm">
+          <h2 class="sec-title">Criar protocolo</h2>
+          <p class="sec-sub">Monte do seu jeito: nome, etapas, produtos usados e de quanto em quanto tempo.</p>
+          <div class="field"><label class="f" for="protoName">Nome do protocolo</label>
+            <input type="text" id="protoName" placeholder="Ex.: Protocolo queda pós-parto" required></div>
+          <div class="field"><label class="f" for="protoSteps">Etapas (uma por linha)</label>
+            <textarea id="protoSteps" placeholder="1. Higienização do couro cabeludo&#10;2. Esfoliação suave&#10;3. Aplicação do tônico"></textarea></div>
+          <div class="frow">
+            <div class="field"><label class="f" for="protoProducts">Produtos usados</label>
+              <input type="text" id="protoProducts" placeholder="Ex.: Tônico fortalecedor, máscara"></div>
+            <div class="field"><label class="f" for="protoFreq">Frequência</label>
+              <select id="protoFreq"><option>Semanal</option><option>A cada 15 dias</option><option>Mensal</option><option>2x por semana</option></select></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label class="f" for="protoSessions">Sessões no plano</label>
+              <input type="number" id="protoSessions" value="8" min="1" max="30"></div>
+            <div class="field"><label class="f" for="protoPrice">Preço do pacote (R$)</label>
+              <input type="number" id="protoPrice" value="1600" min="0" step="10"></div>
+          </div>
+          <button class="btn" type="submit" style="width:100%;justify-content:center">Salvar protocolo</button>
+        </form>
+        <div class="card pad">
+          <h2 class="sec-title">Como o plano aparece pra paciente</h2>
+          <p class="sec-sub">Exemplo: Mariana Costa, sessão 6 de 8 — ela sabe exatamente quanto falta.</p>
+          <div id="planExample"></div>
+          <button class="btn ghost small" style="margin-top:14px" onclick="openPatientByName('Mariana Costa')">Abrir ficha da Mariana →</button>
+        </div>
+      </div>
+
+      <h2 class="sec-title" style="font-size:19px;margin-bottom:4px">Pacotes e serviços</h2>
+      <p class="sec-sub">Toque em “Vender” e o item já cai na comanda com preço e parcelas.</p>
+      <div class="grid mini-grid" id="packageGrid"></div>
+    </section>
+
+    <!-- ============ VENDAS E ESTOQUE ============ -->
+    <section class="view" id="view-vendas">
+      <div class="head">
+        <div>
+          <h1>Vendas e estoque</h1>
+          <p class="sub">Comanda rápida com desconto e parcelas — e o estoque dos produtos com alerta quando está acabando.</p>
+        </div>
+      </div>
+      <div class="grid cols2" style="align-items:start;margin-bottom:26px">
+        <form class="card pad" id="comandaForm">
+          <h2 class="sec-title">🧾 Nova comanda / venda</h2>
+          <p class="sec-sub">Escolha a paciente e o item. O total e as parcelas calculam sozinhos.</p>
+          <div class="field"><label class="f" for="cmdPatient">Paciente</label>
+            <select id="cmdPatient"></select></div>
+          <div class="field"><label class="f" for="cmdItem">Item (pacote, serviço ou produto)</label>
+            <select id="cmdItem"></select></div>
+          <div class="frow">
+            <div class="field"><label class="f" for="cmdQty">Quantidade</label>
+              <input type="number" id="cmdQty" value="1" min="1" max="20"></div>
+            <div class="field"><label class="f" for="cmdDiscount">Desconto (%)</label>
+              <input type="number" id="cmdDiscount" value="0" min="0" max="90"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label class="f" for="cmdMethod">Forma de pagamento</label>
+              <select id="cmdMethod"><option>Pix</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Dinheiro</option></select></div>
+            <div class="field"><label class="f" for="cmdInstallments">Parcelas</label>
+              <select id="cmdInstallments"><option value="1">À vista</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="6">6x</option><option value="10">10x</option></select></div>
+          </div>
+          <div class="stat-box" id="cmdSummary" aria-live="polite"></div>
+          <button class="btn" type="submit" style="width:100%;justify-content:center;margin-top:16px">Finalizar venda e lançar no caixa</button>
+        </form>
+        <div class="grid" style="align-content:start">
+          <div class="card pad">
+            <h2 class="sec-title">⚠️ Precisa repor</h2>
+            <p class="sec-sub">Produtos abaixo do estoque mínimo.</p>
+            <div id="lowStock"></div>
+          </div>
+          <div class="card pad">
+            <h2 class="sec-title">Vendas de hoje</h2>
+            <p class="sec-sub">As comandas finalizadas aparecem aqui e no caixa.</p>
+            <div id="todaySales"></div>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="sec-title" style="font-size:19px;margin-bottom:4px">Produtos em estoque</h2>
+      <p class="sec-sub">Use os botões − e + para ajustar a quantidade quando vender ou receber mercadoria.</p>
+      <div class="grid mini-grid" id="productGrid"></div>
+    </section>
+
+    <!-- ============ EQUIPE E RELATÓRIOS ============ -->
+    <section class="view" id="view-equipe">
+      <div class="head">
+        <div>
+          <h1>Equipe e relatórios</h1>
+          <p class="sub">Quem trabalha na clínica, o que cada pessoa pode ver — e os números do mês em linguagem simples.</p>
+        </div>
+        <button class="btn" id="addMemberBtn">+ Adicionar colaboradora</button>
+      </div>
+
+      <h2 class="sec-title" style="font-size:19px;margin-bottom:4px">Colaboradoras e permissões</h2>
+      <p class="sec-sub">Tudo numa tela só: toque numa permissão para ligar ou desligar. A secretária, por exemplo, vê agenda e pacientes, mas não o financeiro.</p>
+      <div class="grid mini-grid2" id="teamGrid" style="margin-bottom:28px"></div>
+
+      <h2 class="sec-title" style="font-size:19px;margin-bottom:12px">Relatórios do mês (demonstração)</h2>
+      <div class="grid kpis">
+        <div class="card kpi"><div class="lbl">Receita de dezembro</div><div class="val">R$ 18.430</div><div class="hint">74% da meta de R$ 25.000</div></div>
+        <div class="card kpi"><div class="lbl">Consultas realizadas</div><div class="val">62</div><div class="hint">3 faltas · 95% de comparecimento</div></div>
+        <div class="card kpi"><div class="lbl">Pacientes novas</div><div class="val">19</div><div class="hint">11 vieram do anúncio</div></div>
+        <div class="card kpi"><div class="lbl">Ticket médio</div><div class="val">R$ 297</div><div class="hint">Por consulta realizada</div></div>
+      </div>
+      <div class="grid cols2" style="align-items:start">
+        <div class="card pad">
+          <h2 class="sec-title">De onde vieram as pacientes</h2>
+          <p class="sec-sub">Origem do cadastro das 19 pacientes novas do mês.</p>
+          <div id="originBars"></div>
+        </div>
+        <div class="card pad">
+          <h2 class="sec-title">Exportar relatórios</h2>
+          <p class="sec-sub">Baixe os números para guardar ou mandar para a contabilidade.</p>
+          <button class="doc-btn" onclick="exportCsv()"><span>📊 Planilha do mês (CSV)<small>Receita, consultas, pacientes novas e origens</small></span><span>Baixar ↓</span></button>
+          <button class="doc-btn" onclick="exportFinanceCsv()"><span>🧾 Movimentações do caixa (CSV)<small>Entradas e saídas de hoje, com forma de pagamento</small></span><span>Baixar ↓</span></button>
+          <button class="doc-btn" onclick="reportPreview()"><span>🖨️ Resumo para imprimir (prévia)<small>Uma página simples com os números do mês</small></span><span>Ver →</span></button>
+          <p style="font-size:13px;color:var(--muted);line-height:1.55;margin-top:6px">Exportação demonstrativa com dados fictícios. Na versão real, sai com os dados verdadeiros da clínica.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="bottomnav" id="bottomNav" aria-label="Menu"></nav>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h2 id="modalTitle"></h2>
+    <p class="sec-sub" id="modalSub"></p>
+    <div id="modalBody"></div>
+    <div class="actions" style="margin-top:18px;justify-content:flex-end">
+      <button class="btn ghost" id="modalClose">Fechar</button>
+      <button class="btn" id="modalOk">Entendi</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var money=function(v){return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:v%1?2:0})};
+var initials=function(n){return n.split(" ").filter(Boolean).slice(0,2).map(function(w){return w[0]}).join("").toUpperCase()};
+var toastTimer;
+function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.remove("on")},3400)}
+function openModal(title,sub,bodyHtml,okLabel){
+  $("modalTitle").textContent=title;$("modalSub").textContent=sub;$("modalBody").innerHTML=bodyHtml;
+  $("modalOk").textContent=okLabel||"Entendi";$("overlay").classList.add("on");$("modalOk").focus();
+}
+function closeModal(){$("overlay").classList.remove("on")}
+$("modalClose").onclick=closeModal;$("modalOk").onclick=closeModal;
+$("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
+
+/* ---------------- navegação ---------------- */
+var NAV=[
+ {id:"inicio",label:"Início",icon:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'},
+ {id:"agenda",label:"Agenda",icon:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'},
+ {id:"pacientes",label:"Pacientes",icon:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>'},
+ {id:"tratamentos",label:"Tratamentos",icon:'<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/>'},
+ {id:"financeiro",label:"Caixa",icon:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>'},
+ {id:"vendas",label:"Vendas e estoque",icon:'<path d="M4 7h16l-1.5 9h-13z"/><path d="M6 7l-1-3H2"/><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/>'},
+ {id:"whatsapp",label:"WhatsApp",icon:'<path d="M21 12a9 9 0 0 1-13.2 8L3 21l1.1-4.6A9 9 0 1 1 21 12z"/>'},
+ {id:"automacoes",label:"Robô e e-mails",icon:'<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9.5" cy="13" r="1"/><circle cx="14.5" cy="13" r="1"/><path d="M9.5 16.5h5"/>'},
+ {id:"captacao",label:"Captação",icon:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/>'},
+ {id:"equipe",label:"Equipe e relatórios",icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1.2-3.4 4-5 6.5-5s5.3 1.6 6.5 5"/><path d="M16 5.5a3.5 3.5 0 0 1 0 6M18.5 15.4c1.6.7 2.7 2.2 3.2 4.6"/>'}
+];
+function navHtml(mobile){
+  return NAV.map(function(n){
+    var badge=n.id==="whatsapp"?'<span class="count">4</span>':"";
+    return '<button class="'+(mobile?"":"navbtn")+'" data-nav="'+n.id+'" aria-label="'+n.label+'">'+
+      '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+n.icon+"</svg>"+
+      "<span>"+(mobile?({financeiro:"Caixa",whatsapp:"WhatsApp",automacoes:"Robô",captacao:"Parceiros",tratamentos:"Tratam.",vendas:"Vendas",equipe:"Equipe"}[n.id]||n.label):n.label)+"</span>"+(mobile?"":badge)+"</button>";
+  }).join("");
+}
+$("sideNav").innerHTML=navHtml(false);
+$("bottomNav").innerHTML=navHtml(true);
+function go(view){
+  document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id==="view-"+view)});
+  document.querySelectorAll("[data-nav]").forEach(function(b){b.classList.toggle("on",b.dataset.nav===view)});
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+document.addEventListener("click",function(e){
+  var nav=e.target.closest("[data-nav]");if(nav){go(nav.dataset.nav);return}
+  var g=e.target.closest("[data-go]");if(g){go(g.dataset.go);
+    if(g.dataset.focusNew!==undefined)setTimeout(function(){$("apName").focus()},350)}
+});
+go("inicio");
+</script>
+<script>
+"use strict";
+/* ---------------- agenda ---------------- */
+var DAYS=[
+ {key:"2026-12-17",chip:"Hoje · qui 17",title:"Quinta, 17 de dezembro"},
+ {key:"2026-12-18",chip:"Amanhã · sex 18",title:"Sexta, 18 de dezembro"},
+ {key:"2026-12-19",chip:"Sábado 19",title:"Sábado, 19 de dezembro"},
+ {key:"2026-12-21",chip:"Segunda 21",title:"Segunda, 21 de dezembro"}
+];
+var appts=[
+ {id:1,day:"2026-12-17",time:"09:00",name:"Mariana Costa",service:"Terapia capilar",status:"realizada",value:280},
+ {id:2,day:"2026-12-17",time:"10:30",name:"Juliana Prado",service:"Avaliação capilar",status:"confirmada",value:250},
+ {id:3,day:"2026-12-17",time:"13:00",name:"Fernanda Lima",service:"Mesoterapia",status:"aguardando",value:350},
+ {id:4,day:"2026-12-17",time:"15:00",name:"Patrícia Gomes",service:"Consulta de retorno",status:"confirmada",value:180},
+ {id:5,day:"2026-12-17",time:"16:30",name:"Renata Alves",service:"Laser de baixa potência",status:"aguardando",value:220},
+ {id:6,day:"2026-12-18",time:"09:30",name:"Beatriz Santos",service:"Primeira consulta",status:"confirmada",value:250},
+ {id:7,day:"2026-12-18",time:"11:00",name:"Carla Nogueira",service:"Terapia capilar",status:"aguardando",value:280},
+ {id:8,day:"2026-12-19",time:"10:00",name:"Aline Ferreira",service:"Avaliação capilar",status:"confirmada",value:250},
+ {id:9,day:"2026-12-21",time:"14:00",name:"Sofia Mendes",service:"Consulta de retorno",status:"aguardando",value:180}
+];
+var currentDay="2026-12-17", nextApptId=10;
+function statusPill(s){
+  if(s==="confirmada")return '<span class="pill green">✓ Confirmada</span>';
+  if(s==="realizada")return '<span class="pill gray">Realizada</span>';
+  return '<span class="pill amber">⏳ Aguardando confirmação</span>';
+}
+function apptRow(a,compact){
+  var btns="";
+  if(a.status==="aguardando")btns='<button class="btn small" onclick="confirmAppt('+a.id+')">Confirmar</button>';
+  if(a.status!=="realizada"&&!compact)btns+=' <button class="btn small danger-ghost" onclick="cancelAppt('+a.id+')">Cancelar</button>';
+  return '<div class="row"><div class="time">'+a.time+'</div><div class="avatar" aria-hidden="true">'+initials(a.name)+'</div>'+
+    '<div class="grow"><div class="name">'+a.name+'</div><div class="meta">'+a.service+' · '+money(a.value)+'</div></div>'+
+    '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end">'+statusPill(a.status)+
+    (btns?'<div class="actions">'+btns+'</div>':"")+"</div></div>";
+}
+function renderAgenda(){
+  $("dayChips").innerHTML=DAYS.map(function(d){
+    return '<button class="chip'+(d.key===currentDay?" on":"")+'" onclick="setDay(\''+d.key+'\')">'+d.chip+"</button>";
+  }).join("");
+  var day=DAYS.filter(function(d){return d.key===currentDay})[0];
+  var list=appts.filter(function(a){return a.day===currentDay}).sort(function(a,b){return a.time<b.time?-1:1});
+  $("agendaTitle").textContent=day.title;
+  $("agendaSub").textContent=list.length?list.length+" consulta(s) · confirmações e lembretes automáticos pelo WhatsApp (simulação).":"Nenhuma consulta neste dia ainda.";
+  $("agendaList").innerHTML=list.length?list.map(function(a){return apptRow(a,false)}).join(""):
+    '<div class="empty">Dia livre por aqui.<br>Use o formulário ao lado para agendar a primeira consulta.</div>';
+  var today=appts.filter(function(a){return a.day==="2026-12-17"}).sort(function(a,b){return a.time<b.time?-1:1});
+  $("todayList").innerHTML=today.map(function(a){return apptRow(a,true)}).join("");
+  var pend=today.filter(function(a){return a.status==="aguardando"}).length;
+  var conf=today.filter(function(a){return a.status==="confirmada"}).length;
+  $("kpiConsultas").textContent=today.length;
+  $("kpiConsultasHint").textContent=conf+" confirmada(s) · "+pend+" aguardando";
+  $("kpiPendentes").textContent=pend;
+}
+function setDay(k){currentDay=k;renderAgenda()}
+function confirmAppt(id){
+  var a=appts.filter(function(x){return x.id===id})[0];a.status="confirmada";renderAgenda();
+  toast("✓ "+a.name.split(" ")[0]+" confirmada para as "+a.time+".");
+}
+function cancelAppt(id){
+  var a=appts.filter(function(x){return x.id===id})[0];
+  appts=appts.filter(function(x){return x.id!==id});renderAgenda();
+  toast("Consulta de "+a.name.split(" ")[0]+" cancelada. Na versão real, ela receberia um aviso no WhatsApp.");
+}
+function fmtDateBR(iso){
+  var p=iso.split("-");var months=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  var d=new Date(+p[0],+p[1]-1,+p[2]);
+  var wd=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][d.getDay()];
+  return wd+", "+(+p[2])+" de "+months[+p[1]-1];
+}
+$("apptForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var name=$("apName").value.trim();if(!name)return;
+  var date=$("apDate").value,time=$("apTime").value,service=$("apService").value;
+  var value=parseFloat($("apValue").value)||0;
+  appts.push({id:nextApptId++,day:date,time:time,name:name,service:service,status:"aguardando",value:value});
+  if(DAYS.some(function(d){return d.key===date}))currentDay=date;
+  renderAgenda();
+  if(typeof enqueueAppointmentComms==="function")enqueueAppointmentComms(name,$("apEmail").value.trim(),service,date,time,$("apConsentWa").value,$("apConsentEmail").value);
+  var first=name.split(" ")[0];
+  var msg="Oi, "+first+"! 😊 Aqui é da clínica.\n\nSua consulta está agendada:\n📅 "+fmtDateBR(date)+", às "+time+
+    "\n💆 "+service+(value?"\n💰 "+money(value):"")+
+    "\n\nChegue uns 10 minutinhos antes, tá? Se precisar remarcar, é só responder aqui. Te esperamos! 💚";
+  openModal("Agendamento salvo ✓",
+    "É esta mensagem que a paciente receberia no WhatsApp na hora (prévia da simulação):",
+    '<div class="wa-preview"><div class="wa-bubble">'+msg+'<div class="tick">agora ✓✓</div></div></div>'+
+    '<div class="reminder"><span aria-hidden="true">🤖</span><p><b>Na fila do robô Python:</b> confirmação agora, lembretes 24h e 2h antes no WhatsApp por QR code e e-mail de confirmação — respeitando o consentimento de cada canal. Veja em <b>Robô Python e e-mails</b>.</p></div>',     "Perfeito");
+  $("apName").value="";$("apPhone").value="";$("apEmail").value="";
+});
+renderAgenda();
+
+/* ---------------- pacientes + anamnese ---------------- */
+var patients=[
+ {id:1,name:"Mariana Costa",phone:"(13) 98811-2233",since:"Paciente desde mar/2026",tag:"Em tratamento",
+  history:[["17 dez 2026","Terapia capilar — sessão 6 de 8. Queda reduziu bastante."],
+           ["03 dez 2026","Mesoterapia aplicada. Boa tolerância."],
+           ["12 nov 2026","Avaliação inicial: eflúvio telógeno pós-parto."]],
+  anamnese:{queixa:"Queda intensa ao lavar e pentear",tempo:"Há 4 meses",tratamentos:"Shampoo antiqueda (farmácia)",
+            medicamentos:"Vitamina D",alergias:"Nenhuma conhecida",saude:"Pós-parto há 7 meses",anexo:"exames-mariana.pdf"}},
+ {id:2,name:"Juliana Prado",phone:"(13) 97722-3344",since:"Paciente nova",tag:"Avaliação hoje",
+  history:[["17 dez 2026","Primeira avaliação agendada para hoje, 10h30."]],
+  anamnese:{queixa:"Falhas na região das entradas",tempo:"Há 1 ano",tratamentos:"Nenhum ainda",
+            medicamentos:"",alergias:"",saude:"",anexo:""}},
+ {id:3,name:"Fernanda Lima",phone:"(13) 96633-4455",since:"Paciente desde jan/2026",tag:"Em tratamento",
+  history:[["28 nov 2026","Mesoterapia — sessão 4. Fotos de evolução registradas."],
+           ["30 out 2026","Retorno: densidade melhorando na coroa."]],
+  anamnese:{queixa:"Afinamento dos fios na coroa",tempo:"Há 2 anos",tratamentos:"Minoxidil tópico",
+            medicamentos:"Anticoncepcional",alergias:"Dipirona",saude:"Tireoide controlada",anexo:"tricocopia-fernanda.jpg"}},
+ {id:4,name:"Patrícia Gomes",phone:"(13) 95544-5566",since:"Paciente desde ago/2026",tag:"Retorno",
+  history:[["20 nov 2026","Laser de baixa potência — sessão 10."],
+           ["02 set 2026","Início do protocolo de laser."]],
+  anamnese:{queixa:"Couro cabeludo sensível e descamando",tempo:"Há 8 meses",tratamentos:"Loção calmante",
+            medicamentos:"Nenhum",alergias:"Fragrâncias",saude:"Dermatite seborreica",anexo:""}}
+];
+var selPatient=1,nextPatientId=5;
+var AN_FIELDS=[["queixa","Queixa principal"],["tempo","Há quanto tempo?"],["tratamentos","Tratamentos já feitos"],
+  ["medicamentos","Medicamentos em uso"],["alergias","Alergias"],["saude","Saúde geral / observações"]];
+function anProgress(p){
+  var filled=AN_FIELDS.filter(function(f){return (p.anamnese[f[0]]||"").trim()}).length+(p.anamnese.anexo?1:0);
+  return Math.round(filled/(AN_FIELDS.length+1)*100);
+}
+function renderPatients(){
+  var q=($("patSearch").value||"").toLowerCase();
+  var cf=($("patClassFilter")||{}).value||"";
+  var list=patients.filter(function(p){return p.name.toLowerCase().indexOf(q)>-1&&(!cf||p.classificacao===cf)});
+  $("patList").innerHTML=list.length?list.map(function(p){
+    return '<button class="pat-item'+(p.id===selPatient?" sel":"")+'" onclick="selectPatient('+p.id+')">'+
+      '<span class="avatar" aria-hidden="true">'+initials(p.name)+'</span>'+
+      '<span class="grow" style="flex:1;min-width:0"><span class="name" style="font-weight:700;display:block">'+p.name+'</span>'+
+      '<span class="meta" style="font-size:13px;color:var(--muted)">'+(p.classificacao?p.classificacao+" · ":"")+(p.origem?"Veio de: "+p.origem+" · ":"")+"ficha "+anProgress(p)+"%</span></span>"+
+      '<span class="pill teal">'+p.tag+"</span></button>";
+  }).join(""):'<div class="empty">Nenhuma paciente com esse nome.<br>Confira a escrita ou cadastre uma nova.</div>';
+  renderPatientDetail();
+}
+function selectPatient(id){selPatient=id;renderPatients()}
+function renderPatientDetail(){
+  var p=patients.filter(function(x){return x.id===selPatient})[0];
+  if(!p){$("patDetail").innerHTML='<div class="empty">Selecione uma paciente ao lado.</div>';return}
+  var pct=anProgress(p);
+  $("patDetail").innerHTML=
+    '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'+
+      '<span class="avatar" style="width:54px;height:54px;font-size:18px" aria-hidden="true">'+initials(p.name)+"</span>"+
+      '<div style="flex:1;min-width:180px"><h2 class="sec-title" style="font-size:20px">'+p.name+"</h2>"+
+      '<p style="color:var(--muted);font-size:13.5px">'+p.phone+" · "+p.since+"</p></div>"+
+      '<span class="pill teal">'+p.tag+"</span></div>"+
+    '<div class="actions" style="margin:12px 0 20px">'+
+      '<button class="btn small" onclick="scheduleFor(\''+p.name.replace(/'/g,"")+'\')">📅 Agendar consulta</button>'+
+      '<button class="btn small ghost" onclick="toast(\'Na versão real, abriria a conversa no WhatsApp da clínica.\')">💬 WhatsApp</button></div>'+
+    '<h3 class="sec-title" style="font-size:15.5px">Histórico</h3><ul class="timeline" style="margin:10px 0 20px">'+
+      p.history.map(function(h){return '<li><span class="when">'+h[0]+"</span><br>"+h[1]+"</li>"}).join("")+"</ul>"+
+    '<h3 class="sec-title" style="font-size:15.5px">Ficha de anamnese</h3>'+
+    '<p class="sec-sub">Preencha com a paciente ou anexe a ficha/exames. Ficha '+pct+"% completa.</p>"+
+    '<div class="progress" style="margin-bottom:16px"><i style="width:'+pct+'%"></i></div>'+
+    AN_FIELDS.map(function(f){
+      return '<div class="field"><label class="f" for="an-'+f[0]+'">'+f[1]+'</label>'+
+        '<input type="text" id="an-'+f[0]+'" value="'+(p.anamnese[f[0]]||"").replace(/"/g,"&quot;")+'" placeholder="Toque para preencher…"></div>';
+    }).join("")+
+    '<label class="attach">📎 <span id="attachLabel">'+(p.anamnese.anexo?("Anexado: "+p.anamnese.anexo+" (trocar)"):"Anexar ficha ou exames (foto ou PDF)")+
+      '</span><input type="file" id="anFile" accept="image/*,.pdf"></label>'+
+    '<button class="btn" style="width:100%;justify-content:center;margin-top:16px" onclick="saveAnamnese()">Salvar ficha</button>';
+  $("anFile").addEventListener("change",function(){
+    if(this.files&&this.files[0]){
+      p.anamnese.anexo=this.files[0].name;
+      $("attachLabel").textContent="Anexado: "+this.files[0].name+" (simulação)";
+      toast("📎 Arquivo anexado à ficha (simulação). Toque em Salvar ficha.");
+    }
+  });
+}
+function saveAnamnese(){
+  var p=patients.filter(function(x){return x.id===selPatient})[0];
+  AN_FIELDS.forEach(function(f){p.anamnese[f[0]]=$("an-"+f[0]).value.trim()});
+  renderPatients();
+  toast("✓ Ficha de "+p.name.split(" ")[0]+" salva ("+anProgress(p)+"% completa).");
+}
+function scheduleFor(name){
+  go("agenda");$("apName").value=name;$("apService").value="Consulta de retorno";
+  setTimeout(function(){$("apTime").focus()},350);
+  toast("Nome preenchido. Escolha data e horário e salve.");
+}
+$("patSearch").addEventListener("input",renderPatients);
+$("newPatientBtn").onclick=function(){
+  var p={id:nextPatientId++,name:"Paciente nova",phone:"(13) 9 ____-____",since:"Cadastro de hoje",tag:"Nova",
+    history:[["17 dez 2026","Cadastro criado. Falta preencher a ficha de anamnese."]],
+    anamnese:{queixa:"",tempo:"",tratamentos:"",medicamentos:"",alergias:"",saude:"",anexo:""}};
+  patients.unshift(p);selPatient=p.id;$("patSearch").value="";renderPatients();
+  toast("Paciente criada (exemplo). Preencha a ficha ao lado.");
+};
+renderPatients();
+
+/* ---------------- financeiro ---------------- */
+var entries=[
+ {id:1,type:"in",desc:"Terapia capilar — Mariana Costa",value:280,method:"Pix",time:"09:42"},
+ {id:2,type:"in",desc:"Avaliação — Juliana Prado (sinal)",value:100,method:"Pix",time:"10:05"},
+ {id:3,type:"out",desc:"Produtos para protocolo capilar",value:180,method:"Cartão de crédito",time:"11:20"},
+ {id:4,type:"in",desc:"Pacote laser (parcela 2/3) — Patrícia Gomes",value:330,method:"Cartão de crédito",time:"12:10"},
+ {id:5,type:"in",desc:"Venda de home care — Fernanda Lima",value:180,method:"Dinheiro",time:"13:05"}
+];
+var receivables=[
+ {id:1,name:"Fernanda Lima",desc:"Mesoterapia de hoje",value:350,due:"Hoje, após a sessão"},
+ {id:2,name:"Renata Alves",desc:"Laser de baixa potência",value:220,due:"Hoje, 16h30"},
+ {id:3,name:"Carla Nogueira",desc:"Pacote terapia (parcela 1/2)",value:280,due:"Amanhã"}
+];
+var finType="in",nextEntryId=6;
+function renderFinance(){
+  var tin=entries.filter(function(e){return e.type==="in"}).reduce(function(s,e){return s+e.value},0);
+  var tout=entries.filter(function(e){return e.type==="out"}).reduce(function(s,e){return s+e.value},0);
+  $("finIn").textContent=money(tin);$("finOut").textContent=money(tout);
+  $("finSaldo").textContent=money(tin-tout);
+  var areceber=receivables.reduce(function(s,r){return s+r.value},0);
+  $("kpiCaixa").textContent=money(tin+areceber-tout);
+  $("kpiCaixaHint").innerHTML="<b>"+money(tin)+"</b> recebido · "+money(areceber)+" a receber · −"+money(tout)+" de saídas";
+  $("finList").innerHTML=entries.map(function(e){
+    return '<div class="row"><span aria-hidden="true" style="font-size:18px">'+(e.type==="in"?"⬆️":"⬇️")+'</span>'+
+      '<div class="grow"><div class="name" style="font-size:14.5px">'+e.desc+'</div>'+
+      '<div class="meta">'+e.time+" · "+e.method+"</div></div>"+
+      '<span class="'+(e.type==="in"?"money-in":"money-out")+'">'+(e.type==="in"?"+":"−")+" "+money(e.value)+"</span></div>";
+  }).join("");
+  $("receivables").innerHTML=receivables.length?receivables.map(function(r){
+    return '<div class="row"><div class="avatar" aria-hidden="true">'+initials(r.name)+'</div>'+
+      '<div class="grow"><div class="name" style="font-size:14.5px">'+r.name+'</div>'+
+      '<div class="meta">'+r.desc+" · "+r.due+"</div></div>"+
+      '<b>'+money(r.value)+'</b><button class="btn small" onclick="receiveNow('+r.id+')">Recebi</button></div>';
+  }).join(""):'<div class="empty">🎉 Nada a receber. Caixa em dia!</div>';
+  var methods={};
+  entries.forEach(function(e){methods[e.method]=(methods[e.method]||0)+(e.type==="in"?e.value:-e.value)});
+  $("closeSummary").innerHTML=Object.keys(methods).map(function(m){
+    return '<div class="close-line"><span>'+m+"</span><b>"+money(methods[m])+"</b></div>";
+  }).join("")+'<div class="close-line total"><span>Saldo do dia</span><span>'+money(tin-tout)+"</span></div>"+
+    '<p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.55">A receber ainda hoje: <b>'+
+    money(receivables.reduce(function(s,r){return s+r.value},0))+"</b></p>";
+}
+function receiveNow(id){
+  var r=receivables.filter(function(x){return x.id===id})[0];
+  receivables=receivables.filter(function(x){return x.id!==id});
+  entries.push({id:nextEntryId++,type:"in",desc:r.desc+" — "+r.name,value:r.value,method:"Pix",time:"agora"});
+  renderFinance();toast("✓ "+money(r.value)+" de "+r.name.split(" ")[0]+" lançado no caixa (Pix).");
+}
+$("finTypeChips").addEventListener("click",function(e){
+  var b=e.target.closest("[data-type]");if(!b)return;finType=b.dataset.type;
+  this.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c===b)});
+});
+$("finForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var v=parseFloat($("finValue").value);if(!v||v<=0)return;
+  entries.push({id:nextEntryId++,type:finType,desc:$("finDesc").value.trim(),value:v,
+    method:$("finMethod").value,time:"agora"});
+  renderFinance();
+  toast((finType==="in"?"⬆️ Entrada":"⬇️ Saída")+" de "+money(v)+" lançada no caixa.");
+  $("finDesc").value="";$("finValue").value="";
+});
+$("closeDayBtn").onclick=function(){
+  var tin=entries.filter(function(e){return e.type==="in"}).reduce(function(s,e){return s+e.value},0);
+  var tout=entries.filter(function(e){return e.type==="out"}).reduce(function(s,e){return s+e.value},0);
+  openModal("Fechamento do dia 🧾","Quinta, 17 de dezembro (demonstração)",
+    '<div class="close-line"><span>Entradas</span><b class="money-in">'+money(tin)+"</b></div>"+
+    '<div class="close-line"><span>Saídas</span><b class="money-out">− '+money(tout)+"</b></div>"+
+    '<div class="close-line"><span>Ainda a receber</span><b>'+money(receivables.reduce(function(s,r){return s+r.value},0))+"</b></div>"+
+    '<div class="close-line total"><span>Saldo do dia</span><span>'+money(tin-tout)+"</span></div>"+
+    '<p style="font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.6">Na versão real, esse fechamento fica guardado no histórico e alimenta o relatório do mês automaticamente.</p>',
+    "Fechar o caixa");
+};
+renderFinance();
+</script>
+<script>
+"use strict";
+/* ---------------- WhatsApp / triagem de leads ---------------- */
+var leads=[
+ {id:1,name:"Camila R.",source:"Anúncio · Instagram",when:"há 12 min",status:"Em triagem",priority:null},
+ {id:2,name:"Tatiane M.",source:"Anúncio · Instagram",when:"há 1h",status:"Triagem concluída",priority:"Alta",
+  summary:{Queixa:"Queda intensa",Tempo:"3 meses","Já tratou":"Não",Urgência:"Quer começar logo",Horário:"Manhãs"}},
+ {id:3,name:"Roberta S.",source:"Indicação da Mariana",when:"há 3h",status:"Triagem concluída",priority:"Média",
+  summary:{Queixa:"Afinamento dos fios",Tempo:"1 ano","Já tratou":"Minoxidil",Urgência:"Esse mês",Horário:"Tardes"}},
+ {id:4,name:"Débora L.",source:"Anúncio · Google",when:"ontem",status:"Aguardando resposta",priority:"Baixa",
+  summary:{Queixa:"Caspa e coceira",Tempo:"—","Já tratou":"—",Urgência:"Só pesquisando",Horário:"—"}}
+];
+var STEPS=[
+ {key:"Queixa",bot:"Oi! Que bom te ver por aqui 💚 Sou a assistente da clínica e já te ajudo a agendar.\n\nMe conta: o que mais te incomoda no seu cabelo hoje?",
+  quick:["Queda intensa","Afinamento dos fios","Falhas / entradas","Caspa e coceira"]},
+ {key:"Tempo",bot:"Entendi, obrigada por contar. E há quanto tempo você vem percebendo isso?",
+  quick:["Menos de 3 meses","De 3 a 6 meses","Mais de 1 ano"]},
+ {key:"Já tratou",bot:"Você já tentou algum tratamento pra isso, ou seria a primeira vez?",
+  quick:["Primeira vez","Já usei produtos de farmácia","Já fiz tratamento em clínica"]},
+ {key:"Urgência",bot:"Perfeito. E pra quando você gostaria de começar a cuidar disso?",
+  quick:["O quanto antes!","Nas próximas semanas","Estou só pesquisando"]},
+ {key:"Horário",bot:"Última perguntinha, prometo 😊 Qual período funciona melhor pra você vir à clínica?",
+  quick:["Manhãs","Tardes","Sábado de manhã"]}
+];
+var selLead=1,stepIdx=0,answers={},manual=false,triageDone=false;
+function prioPill(p){
+  if(p==="Alta")return '<span class="pill red">🔥 Prioridade alta</span>';
+  if(p==="Média")return '<span class="pill amber">Prioridade média</span>';
+  if(p==="Baixa")return '<span class="pill gray">Prioridade baixa</span>';
+  return '<span class="pill blue">Triando…</span>';
+}
+function renderLeads(){
+  $("leadList").innerHTML=leads.map(function(l){
+    return '<button class="lead-item'+(l.id===selLead?" sel":"")+'" onclick="selectLead('+l.id+')">'+
+      '<span class="avatar" aria-hidden="true">'+initials(l.name)+"</span>"+
+      '<span style="flex:1;min-width:0"><span style="font-weight:700;display:block">'+l.name+"</span>"+
+      '<span style="font-size:12.5px;color:var(--muted);display:block;line-height:1.45">'+l.source+" · "+l.when+"<br>"+l.status+"</span></span>"+
+      prioPill(l.priority)+"</button>";
+  }).join("");
+  $("homeLeads").innerHTML=leads.slice(0,3).map(function(l){
+    return '<div class="row"><div class="avatar" aria-hidden="true">'+initials(l.name)+'</div>'+
+      '<div class="grow"><div class="name" style="font-size:14.5px">'+l.name+'</div>'+
+      '<div class="meta">'+l.source+" · "+l.status+"</div></div>"+prioPill(l.priority)+"</div>";
+  }).join("");
+}
+function addMsg(who,text){
+  var box=$("chatBox");
+  var label=who==="bot"?"Assistente da clínica":who==="clinic"?"Você (clínica)":"Paciente";
+  var div=document.createElement("div");div.className="msg "+who;
+  div.innerHTML='<span class="who">'+label+"</span>";
+  div.appendChild(document.createTextNode(text));
+  box.appendChild(div);box.scrollTop=box.scrollHeight;
+}
+function renderSummary(){
+  var lead=leads.filter(function(l){return l.id===selLead})[0];
+  var data=selLead===1?answers:(lead.summary||{});
+  var keys=["Queixa","Tempo","Já tratou","Urgência","Horário"];
+  var filled=keys.filter(function(k){return data[k]}).length;
+  $("leadSummary").innerHTML=
+    '<div style="margin-bottom:12px">'+prioPill(lead.priority)+
+    ' <span class="pill gray">'+lead.source+"</span></div>"+
+    '<ul class="summary-list">'+keys.map(function(k){
+      return "<li><span>"+k+"</span><b>"+(data[k]||"aguardando…")+"</b></li>";
+    }).join("")+"</ul>"+
+    '<div class="progress" style="margin-top:14px"><i style="width:'+(filled/keys.length*100)+'%"></i></div>'+
+    '<p style="font-size:12.5px;color:var(--muted);margin-top:7px">Triagem '+filled+" de "+keys.length+" perguntas</p>";
+  var ready=selLead===1?triageDone:lead.status==="Triagem concluída";
+  $("leadToApptBtn").disabled=!ready;
+  $("leadToApptBtn").style.opacity=ready?"1":".45";
+  $("leadToApptHint").textContent=ready?
+    "Um toque e ela cai na agenda com nome e serviço preenchidos. A confirmação no WhatsApp é gerada ao salvar.":
+    "O botão libera quando a triagem terminar. Você pode assumir a conversa a qualquer momento.";
+}
+function askStep(){
+  if(stepIdx>=STEPS.length)return finishTriage();
+  addMsg("bot",STEPS[stepIdx].bot);
+  $("quickReplies").innerHTML=STEPS[stepIdx].quick.map(function(q){
+    return '<button type="button" class="chip" onclick="answerLead(this.textContent)">'+q+"</button>";
+  }).join("");
+  renderSummary();
+}
+function answerLead(text){
+  if(manual||triageDone||selLead!==1)return;
+  addMsg("patient",text);
+  answers[STEPS[stepIdx].key]=text;stepIdx++;
+  $("quickReplies").innerHTML="";
+  setTimeout(askStep,650);
+  renderSummary();
+}
+function finishTriage(){
+  triageDone=true;
+  var lead=leads[0];
+  lead.status="Triagem concluída";
+  lead.priority=answers["Urgência"]==="O quanto antes!"?"Alta":
+    answers["Urgência"]==="Nas próximas semanas"?"Média":"Baixa";
+  addMsg("bot","Prontinho, Camila! 💚 Já passei tudo pra equipe: "+answers["Queixa"].toLowerCase()+
+    ", "+answers["Tempo"].toLowerCase()+".\n\nEm instantes a gente te confirma o melhor horário ("+
+    answers["Horário"].toLowerCase()+"). Qualquer dúvida, é só chamar aqui!");
+  $("quickReplies").innerHTML="";
+  renderLeads();renderSummary();
+  toast("🎉 Triagem da Camila concluída — prioridade "+lead.priority.toLowerCase()+". Pronta pra agendar!");
+}
+function startChat(){
+  stepIdx=0;answers={};manual=false;triageDone=false;
+  leads[0].status="Em triagem";leads[0].priority=null;
+  $("chatBox").innerHTML="";$("chatTitle").textContent="Conversa com Camila R.";
+  $("botStatus").textContent="🤖 Triagem automática ativa";
+  $("assumeBtn").textContent="✋ Assumir a conversa manualmente";
+  $("chatInput").placeholder="Escreva como a paciente responderia…";
+  renderLeads();askStep();
+}
+function selectLead(id){
+  selLead=id;
+  var lead=leads.filter(function(l){return l.id===id})[0];
+  renderLeads();
+  if(id===1){startChat();return}
+  $("chatTitle").textContent="Conversa com "+lead.name;
+  $("chatBox").innerHTML="";$("quickReplies").innerHTML="";
+  addMsg("patient","Oi! Vi o anúncio de vocês e queria saber mais sobre o tratamento.");
+  addMsg("bot","Oi, "+lead.name.split(" ")[0]+"! 💚 Obrigada pelo contato. Já registrei suas respostas e a equipe te chama pra agendar.");
+  $("botStatus").textContent=lead.status==="Triagem concluída"?"✓ Triagem concluída":"⏳ Aguardando resposta dela";
+  renderSummary();
+}
+$("chatForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var v=$("chatInput").value.trim();if(!v)return;$("chatInput").value="";
+  if(manual){addMsg("clinic",v);return}
+  if(selLead!==1){addMsg("clinic",v);toast("Mensagem registrada (simulação).");return}
+  if(triageDone){addMsg("patient",v);return}
+  answerLead(v);
+});
+$("assumeBtn").onclick=function(){
+  manual=!manual;
+  if(manual){
+    $("botStatus").textContent="✋ Você assumiu a conversa";
+    $("assumeBtn").textContent="🤖 Devolver pra triagem automática";
+    $("quickReplies").innerHTML="";
+    $("chatInput").placeholder="Escreva como a clínica responderia…";
+    toast("Você assumiu. A triagem automática pausou — nada é enviado sem você.");
+  }else{
+    $("botStatus").textContent="🤖 Triagem automática ativa";
+    $("assumeBtn").textContent="✋ Assumir a conversa manualmente";
+    $("chatInput").placeholder="Escreva como a paciente responderia…";
+    if(!triageDone&&selLead===1)askStep();
+    toast("Triagem automática retomada de onde parou.");
+  }
+};
+$("restartChatBtn").onclick=function(){selLead=1;renderLeads();startChat()};
+$("leadToApptBtn").onclick=function(){
+  var lead=leads.filter(function(l){return l.id===selLead})[0];
+  go("agenda");
+  $("apName").value=lead.name.replace(" R."," Rodrigues").replace(" M."," Martins").replace(" S."," Silva");
+  $("apService").value="Avaliação capilar";
+  $("apDate").value="2026-12-18";
+  setTimeout(function(){$("apTime").focus()},350);
+  toast("Lead na agenda ✓ Escolha o horário e salve — a confirmação é gerada na hora.");
+};
+renderLeads();startChat();
+
+/* ---------------- captação de parceiros ---------------- */
+var STAGES=["Novo","Contatado","Conversando","Parceiro"];
+var partners=[
+ {id:1,name:"Academia Corpo Livre",type:"Academia",bairro:"Boqueirão",score:92,stage:2,
+  why:"1.200 alunos, maioria mulheres 25–45. Sem parceiro de estética hoje."},
+ {id:2,name:"Salão Bella Essência",type:"Salão de beleza",bairro:"Centro",score:88,stage:1,
+  why:"Clientes já perguntam sobre queda capilar no salão. 4,9★ no Google."},
+ {id:3,name:"Barbearia Navalha de Ouro",type:"Barbearia",bairro:"Ocian",score:81,stage:0,
+  why:"Público masculino preocupado com entradas. Ótimo pra avaliação gratuita."},
+ {id:4,name:"Clínica Pele & Forma",type:"Clínica de estética",bairro:"Tupi",score:76,stage:0,
+  why:"Faz corporal e facial, mas não trata cabelo. Parceria complementar."},
+ {id:5,name:"Suplementos VitaMais",type:"Loja de suplementos",bairro:"Centro",score:73,stage:1,
+  why:"Vende vitaminas capilares — cliente já está buscando solução."},
+ {id:6,name:"Academia Fit Praia",type:"Academia",bairro:"Caiçara",score:69,stage:0,
+  why:"Grande fluxo no fim da tarde. Espaço pra banner na recepção."},
+ {id:7,name:"Salão Studio Lume",type:"Salão de beleza",bairro:"Boqueirão",score:85,stage:3,
+  why:"Já indica 3–5 pacientes por mês. Manter relacionamento ativo."},
+ {id:8,name:"Barbearia Dom Pedro",type:"Barbearia",bairro:"Centro",score:64,stage:0,
+  why:"Tradicional no bairro, clientela fiel e mais velha."},
+ {id:9,name:"Estética Renova",type:"Clínica de estética",bairro:"Ocian",score:79,stage:2,
+  why:"Dona já demonstrou interesse em troca de indicações."}
+];
+function stagePill(s){
+  var cls=["blue","amber","teal","green"][s];
+  return '<span class="pill '+cls+'">'+STAGES[s]+"</span>";
+}
+function renderPartners(){
+  var q=($("capSearch").value||"").toLowerCase(),t=$("capType").value,b=$("capBairro").value;
+  $("funnel").innerHTML=STAGES.map(function(s,i){
+    var n=partners.filter(function(p){return p.stage===i}).length;
+    return '<div class="stage"><div class="n">'+n+'</div><div class="t">'+s+"</div></div>";
+  }).join("");
+  var list=partners.filter(function(p){
+    return p.name.toLowerCase().indexOf(q)>-1&&(!t||p.type===t)&&(!b||p.bairro===b);
+  }).sort(function(a,b2){return b2.score-a.score});
+  $("partnerGrid").innerHTML=list.length?list.map(function(p){
+    var next=p.stage<3?'<button class="btn small" onclick="advancePartner('+p.id+')">'+
+      (p.stage===0?"Marcar como contatado":p.stage===1?"Começou a conversar":"Virou parceiro 🎉")+"</button>":
+      '<span class="pill green">🤝 Parceiro ativo</span>';
+    return '<article class="card partner"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
+      "<h3>"+p.name+"</h3>"+stagePill(p.stage)+"</div>"+
+      '<p style="font-size:13px;color:var(--muted)">'+p.type+" · "+p.bairro+" (exemplo)</p>"+
+      '<div class="score"><span>Oportunidade</span><span class="progress"><i style="width:'+p.score+'%"></i></span><b>'+p.score+"/100</b></div>"+
+      '<p style="font-size:13.5px;line-height:1.55;color:var(--muted);flex:1">'+p.why+"</p>"+
+      '<div class="actions">'+next+
+      '<button class="btn small ghost" onclick="partnerMsg('+p.id+')">💬 Mensagem pronta</button></div></article>';
+  }).join(""):'<div class="card empty" style="grid-column:1/-1">Nenhum parceiro com esses filtros.<br>Tente outro bairro ou tipo de negócio.</div>';
+}
+function advancePartner(id){
+  var p=partners.filter(function(x){return x.id===id})[0];
+  if(p.stage<3)p.stage++;
+  renderPartners();
+  toast(p.stage===3?"🎉 "+p.name+" virou parceiro de indicações!":
+    p.name+" movido para “"+STAGES[p.stage]+"” no funil.");
+}
+function partnerMsg(id){
+  var p=partners.filter(function(x){return x.id===id})[0];
+  var msg="Oi! Tudo bem? Aqui é da clínica 💚\n\nA gente atende muita gente aqui do "+p.bairro+
+    " com queda e afinamento de cabelo — e percebemos que os clientes de vocês também procuram isso.\n\n"+
+    "Que tal uma parceria simples? Vocês indicam pra uma avaliação gratuita com a gente, e a gente indica vocês de volta pros nossos pacientes. Sem custo pra nenhum dos dois.\n\n"+
+    "Posso passar aí essa semana pra conversarmos rapidinho?";
+  openModal("Mensagem de abordagem","Pronta pra enviar pra "+p.name+" (exemplo — revise antes de usar):",
+    '<div class="wa-preview"><div class="wa-bubble">'+msg+"</div></div>"+
+    '<button class="btn ghost small" style="margin-top:14px" onclick="copyMsg(this)">📋 Copiar mensagem</button>',
+    "Entendi");
+  window._lastMsg=msg;
+}
+function copyMsg(btn){
+  function done(){btn.textContent="✓ Copiada!";toast("Mensagem copiada. É só colar no WhatsApp.")}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(window._lastMsg).then(done,function(){toast("Não consegui copiar — selecione o texto manualmente.")});
+  }else toast("Selecione o texto da mensagem para copiar.");
+}
+["capSearch","capType","capBairro"].forEach(function(id){
+  $(id).addEventListener("input",renderPartners);
+  $(id).addEventListener("change",renderPartners);
+});
+renderPartners();
+</script>
+<script>
+"use strict";
+/* ===== módulos completados a partir da varredura (dados fictícios) ===== */
+function esc(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}
+
+/* ---------- classificação, origem, plano, pacotes e financeiro por paciente ---------- */
+var PAT_EXTRA={
+ 1:{classificacao:"VIP",origem:"Anúncio no Instagram",aniversario:"21 de dezembro",
+    plano:{protocolo:"Protocolo queda pós-parto",total:8,feitas:6,frequencia:"Semanal",
+      sessoes:[["12 nov","Avaliação + tricoscopia","feita"],["19 nov","Terapia capilar","feita"],["26 nov","Terapia capilar + laser","feita"],["03 dez","Mesoterapia","feita"],["10 dez","Terapia capilar","feita"],["17 dez","Terapia capilar","feita"],["24 dez","Mesoterapia","proxima"],["07 jan","Reavaliação + fotos","futura"]]},
+    pacotes:[["Pacote terapia capilar · 8 sessões","6 de 8 usadas · vence 12 fev 2027",1600]],
+    financeiro:[["17 dez","Terapia capilar (sessão 6)","Pix",280,"pago"],["03 dez","Mesoterapia","Cartão 2x",350,"pago"],["12 nov","Avaliação capilar","Pix",250,"pago"]]},
+ 2:{classificacao:"Nova",origem:"Anúncio no Instagram",aniversario:"04 de janeiro",
+    plano:{protocolo:"A definir após a avaliação",total:0,feitas:0,frequencia:"—",sessoes:[]},
+    pacotes:[],financeiro:[["17 dez","Sinal da avaliação","Pix",100,"pago"],["17 dez","Restante da avaliação","—",150,"aberto"]]},
+ 3:{classificacao:"Em tratamento",origem:"Indicação de paciente",aniversario:"18 de dezembro",
+    plano:{protocolo:"Protocolo afinamento / coroa",total:10,feitas:4,frequencia:"A cada 15 dias",
+      sessoes:[["30 out","Avaliação + tricoscopia","feita"],["13 nov","Mesoterapia","feita"],["28 nov","Mesoterapia + fotos","feita"],["12 dez","Laser de baixa potência","feita"],["26 dez","Mesoterapia","proxima"],["09 jan","Terapia capilar","futura"],["23 jan","Mesoterapia","futura"],["06 fev","Laser de baixa potência","futura"],["20 fev","Terapia capilar","futura"],["06 mar","Reavaliação + fotos","futura"]]},
+    pacotes:[["Pacote mesoterapia · 10 sessões","4 de 10 usadas · vence 30 abr 2027",2900]],
+    financeiro:[["17 dez","Mesoterapia de hoje","—",350,"aberto"],["12 dez","Laser (sessão 4)","Pix",220,"pago"]]},
+ 4:{classificacao:"Retorno",origem:"Google (busca)",aniversario:"28 de dezembro",
+    plano:{protocolo:"Protocolo couro sensível + laser",total:12,feitas:10,frequencia:"Semanal",
+      sessoes:[["02 set","Avaliação + início do laser","feita"],["09 set","Laser","feita"],["16 set","Laser + terapia calmante","feita"],["23 set","Laser","feita"],["30 set","Laser","feita"],["07 out","Laser + fotos","feita"],["21 out","Laser","feita"],["04 nov","Laser","feita"],["20 nov","Laser (sessão 10)","feita"],["27 nov","Revisão do protocolo","feita"],["18 dez","Laser (sessão 11)","proxima"],["08 jan","Reavaliação + fotos","futura"]]},
+    pacotes:[["Pacote laser · 12 sessões","10 de 12 usadas · vence 02 mar 2027",1980]],
+    financeiro:[["12 dez","Parcela 2/3 do pacote laser","Cartão",330,"pago"],["02 jan","Parcela 3/3 do pacote laser","Cartão",330,"aberto"]]}
+};
+patients.forEach(function(p){var e=PAT_EXTRA[p.id];if(e){p.classificacao=e.classificacao;p.origem=e.origem;p.aniversario=e.aniversario}});
+function patExtra(p){return PAT_EXTRA[p.id]||{plano:{protocolo:"A definir",total:0,feitas:0,frequencia:"—",sessoes:[]},pacotes:[],financeiro:[]}}
+
+/* ---------- paciente clicável em qualquer lista ---------- */
+function openPatientByName(name){
+  var p=patients.filter(function(x){return x.name===name})[0];
+  go("pacientes");
+  if(p){selPatient=p.id;$("patSearch").value="";if($("patClassFilter"))$("patClassFilter").value="";renderPatients();
+    toast("Ficha completa de "+name.split(" ")[0]+" aberta ✓");}
+  else{$("patSearch").value=name.split(" ")[0];renderPatients();
+    toast(name+" ainda não tem ficha — cadastre em “+ Nova paciente”.");}
+}
+function apptRow(a,compact){
+  var btns="";
+  if(a.status==="aguardando")btns='<button class="btn small" onclick="confirmAppt('+a.id+')">Confirmar</button>';
+  if(a.status!=="realizada"&&!compact)btns+=' <button class="btn small danger-ghost" onclick="cancelAppt('+a.id+')">Cancelar</button>';
+  return '<div class="row"><div class="time">'+a.time+'</div><div class="avatar" aria-hidden="true">'+initials(a.name)+'</div>'+
+    '<div class="grow"><button class="linklike" onclick="openPatientByName(\''+a.name.replace(/'/g,"")+'\')" title="Abrir ficha completa">'+a.name+'</button>'+
+    '<div class="meta">'+a.service+' · '+money(a.value)+' · toque no nome para abrir a ficha</div></div>'+
+    '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end">'+statusPill(a.status)+
+    (btns?'<div class="actions">'+btns+'</div>':"")+"</div></div>";
+}
+
+/* ---------- ficha completa do paciente ---------- */
+var patTab="resumo", photoRegion="Coroa";
+var PAT_TABS=[["resumo","Resumo e histórico"],["sessoes","Plano e sessões"],["pacotes","Pacotes"],
+ ["anamnese","Anamnese"],["fotos","Fotos e evolução"],["protocolos","Protocolos"],
+ ["documentos","Laudos e documentos"],["financeiro","Financeiro dela"]];
+function setPatTab(t){patTab=t;renderPatientDetail()}
+function planHtml(p){
+  var pl=patExtra(p).plano;
+  if(!pl.total)return '<div class="empty">Nenhum plano ainda.<br>Depois da avaliação, monte o plano em <b>Tratamentos</b> e as sessões aparecem aqui numeradas.</div>'+
+    '<button class="btn small" data-go="tratamentos">Ver protocolos e pacotes</button>';
+  var restam=pl.total-pl.feitas;
+  return '<div class="grid mini-grid" style="margin-bottom:16px">'+
+    '<div class="stat-box"><div class="big">'+pl.feitas+" de "+pl.total+'</div><p style="color:var(--muted);font-size:13px">sessões realizadas</p></div>'+
+    '<div class="stat-box"><div class="big">'+restam+'</div><p style="color:var(--muted);font-size:13px">sessões restantes</p></div>'+
+    '<div class="stat-box"><div class="big" style="font-size:19px;padding-top:5px">'+esc(pl.frequencia)+'</div><p style="color:var(--muted);font-size:13px">frequência do plano</p></div></div>'+
+    '<div class="progress" style="margin-bottom:6px"><i style="width:'+Math.round(pl.feitas/pl.total*100)+'%"></i></div>'+
+    '<p style="font-size:13.5px;color:var(--muted);margin-bottom:12px"><b>'+esc(pl.protocolo)+'</b> · '+Math.round(pl.feitas/pl.total*100)+'% concluído</p>'+
+    pl.sessoes.map(function(sx,i){
+      var cls=sx[2]==="feita"?"done":sx[2]==="proxima"?"next":"";
+      var pill=sx[2]==="feita"?'<span class="pill green">✓ Realizada</span>':sx[2]==="proxima"?'<span class="pill amber">Próxima</span>':'<span class="pill gray">Agendada no plano</span>';
+      return '<div class="row"><span class="session-num '+cls+'">'+(i+1)+'</span>'+
+        '<div class="grow"><div class="name" style="font-size:14.5px">Sessão '+(i+1)+" — "+esc(sx[1])+'</div>'+
+        '<div class="meta">'+esc(sx[0])+'</div></div>'+pill+"</div>";
+    }).join("");
+}
+function renderPatientDetail(){
+  var p=patients.filter(function(x){return x.id===selPatient})[0];
+  if(!p){$("patDetail").innerHTML='<div class="empty">Selecione uma paciente ao lado.</div>';return}
+  var e=patExtra(p), pct=anProgress(p), body="";
+  if(patTab==="resumo"){
+    body='<div class="grid mini-grid2" style="margin-bottom:16px">'+
+      '<div class="stat-box"><b>Classificação</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(p.classificacao||"Nova")+'</p></div>'+
+      '<div class="stat-box"><b>Origem do cadastro</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(p.origem||"Cadastro manual")+'</p></div>'+
+      '<div class="stat-box"><b>Aniversário</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(p.aniversario||"Não informado")+'</p></div>'+
+      '<div class="stat-box"><b>Ficha de anamnese</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+pct+'% completa</p></div></div>'+
+      '<h3 class="sec-title" style="font-size:15.5px">Histórico e agenda dela</h3><ul class="timeline" style="margin-top:10px">'+
+      p.history.map(function(h){return '<li><span class="when">'+esc(h[0])+"</span><br>"+esc(h[1])+"</li>"}).join("")+"</ul>"+
+      appts.filter(function(a){return a.name===p.name}).map(function(a){
+        return '<div class="row"><div class="time">'+a.time+'</div><div class="grow"><div class="name" style="font-size:14.5px">'+esc(a.service)+'</div><div class="meta">'+esc(a.day)+'</div></div>'+statusPill(a.status)+"</div>";
+      }).join("");
+  }else if(patTab==="sessoes"){
+    body='<h3 class="sec-title" style="font-size:15.5px">Plano de tratamento</h3><p class="sec-sub">Sessões numeradas, com o que já foi feito e o que falta.</p>'+planHtml(p);
+  }else if(patTab==="pacotes"){
+    body='<h3 class="sec-title" style="font-size:15.5px">Pacotes dela</h3><p class="sec-sub">Sessões usadas, validade e valor.</p>'+
+      (e.pacotes.length?e.pacotes.map(function(pk){
+        return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+esc(pk[0])+'</div><div class="meta">'+esc(pk[1])+'</div></div><b>'+money(pk[2])+"</b></div>";
+      }).join(""):'<div class="empty">Nenhum pacote vendido ainda.</div>')+
+      '<button class="btn small" style="margin-top:14px" data-go="tratamentos">Ver pacotes para vender</button>';
+  }else if(patTab==="anamnese"){
+    body='<h3 class="sec-title" style="font-size:15.5px">Ficha de anamnese</h3>'+
+      '<p class="sec-sub">Preencha com a paciente ou anexe a ficha/exames. Ficha '+pct+"% completa.</p>"+
+      '<div class="progress" style="margin-bottom:16px"><i style="width:'+pct+'%"></i></div>'+
+      AN_FIELDS.map(function(f){
+        return '<div class="field"><label class="f" for="an-'+f[0]+'">'+f[1]+'</label>'+
+          '<input type="text" id="an-'+f[0]+'" value="'+esc(p.anamnese[f[0]]||"")+'" placeholder="Toque para preencher…"></div>';
+      }).join("")+
+      '<label class="attach">📎 <span id="attachLabel">'+(p.anamnese.anexo?("Anexado: "+esc(p.anamnese.anexo)+" (trocar)"):"Anexar ficha ou exames (foto ou PDF)")+
+        '</span><input type="file" id="anFile" accept="image/*,.pdf"></label>'+
+      '<div class="actions" style="margin-top:16px"><button class="btn" onclick="saveAnamnese()">Salvar ficha</button>'+
+      '<button class="btn ghost" onclick="sendAnamneseLink()">💬 Anamnese no WhatsApp</button>'+'<button class="btn ghost" onclick="enqueueEmailForPatient(\'anamnese\')">✉️ Anamnese por e-mail</button></div>'+
+      '<p style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.55">Ela preenche pelo celular antes da consulta e a ficha cai aqui pronta. O robô registra o envio no histórico dela.</p>';
+  }else if(patTab==="fotos"){
+    var regions=["Frontal / entradas","Coroa","Lateral direita","Lateral esquerda","Nuca"];
+    body='<h3 class="sec-title" style="font-size:15.5px">Fotos, antes/depois e tricoscopia</h3>'+
+      '<p class="sec-sub">Escolha a região do couro cabeludo para comparar a evolução. Imagens e análise abaixo são <b>demonstrativas</b>.</p>'+
+      '<div class="chips" style="margin-bottom:14px">'+regions.map(function(r){
+        return '<button class="chip'+(r===photoRegion?" on":"")+'" onclick="setPhotoRegion(\''+r+'\')">'+r+"</button>";
+      }).join("")+"</div>"+
+      '<div class="photo-pair">'+
+        '<div class="photo-box"><small>ANTES · 12 nov 2026</small>'+esc(photoRegion)+'<small>Foto demonstrativa</small></div>'+
+        '<div class="photo-box after"><small>DEPOIS · 17 dez 2026</small>'+esc(photoRegion)+'<small>Foto demonstrativa</small></div></div>'+
+      '<div class="actions" style="margin:14px 0"><button class="btn small ghost" onclick="toast(\'Na versão real, abre a câmera ou a galeria para anexar a foto da região.\')">📷 Adicionar foto desta região</button>'+
+      '<button class="btn small ghost" onclick="toast(\'Tricoscopia demonstrativa: na versão real, a imagem do dermatoscópio entra aqui.\')">🔬 Anexar tricoscopia</button></div>'+
+      '<div class="stat-box"><b>Análise de IA — demonstrativa</b>'+
+      '<p style="font-size:13px;color:var(--muted);line-height:1.55;margin:6px 0 10px">Exemplo de como a leitura apareceria. Não é diagnóstico: quem avalia é a profissional.</p>'+
+      [["Densidade aparente",68],["Fios novos (baby hairs)",54],["Vermelhidão do couro",22]].map(function(m){
+        return '<div class="bar-row"><span>'+m[0]+'</span><span class="progress"><i style="width:'+m[1]+'%"></i></span><b>'+m[1]+"%</b></div>";
+      }).join("")+"</div>";
+  }else if(patTab==="protocolos"){
+    body='<h3 class="sec-title" style="font-size:15.5px">Protocolo em uso</h3><p class="sec-sub">O passo a passo que a equipe segue com ela.</p>'+
+      '<div class="stat-box" style="margin-bottom:14px"><b>'+esc(e.plano.protocolo)+'</b>'+
+      '<p style="font-size:13.5px;color:var(--muted);margin-top:4px">Frequência: '+esc(e.plano.frequencia)+(e.plano.total?" · "+e.plano.feitas+" de "+e.plano.total+" sessões":"")+'</p></div>'+
+      '<button class="btn small" data-go="tratamentos">Ver todos os protocolos da clínica</button>';
+  }else if(patTab==="documentos"){
+    var docs=[["Avaliação capilar","Resumo da primeira avaliação e do plano indicado"],
+      ["Laudo de evolução","Comparativo antes/depois com as fotos do período"],
+      ["Termo de consentimento","Autorização do procedimento, para assinar"],
+      ["Orientações pós-sessão","Cuidados em casa depois de cada sessão"],
+      ["Orçamento do tratamento","Pacote, sessões, validade e formas de pagamento"]];
+    body='<h3 class="sec-title" style="font-size:15.5px">Laudos e documentos dela</h3>'+
+      '<p class="sec-sub">Toque para ver a prévia. Dá para enviar pelo WhatsApp (QR code) ou por e-mail pelo robô, e guardar assinado na ficha.</p>'+
+      docs.map(function(d){
+        return '<button class="doc-btn" onclick="openDoc(\''+d[0]+'\')"><span>📄 '+d[0]+"<small>"+d[1]+"</small></span><span>Ver prévia →</span></button>";
+      }).join("");
+  }else if(patTab==="financeiro"){
+    body='<h3 class="sec-title" style="font-size:15.5px">Financeiro dela</h3><p class="sec-sub">Pagamentos feitos e o que ainda está aberto.</p>'+
+      (e.financeiro.length?e.financeiro.map(function(f){
+        return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+esc(f[1])+'</div>'+
+          '<div class="meta">'+esc(f[0])+" · "+esc(f[2])+'</div></div><b>'+money(f[3])+"</b>"+
+          (f[4]==="pago"?'<span class="pill green">Pago</span>':'<span class="pill amber">Em aberto</span>')+"</div>";
+      }).join(""):'<div class="empty">Nada lançado ainda.</div>')+
+      '<button class="btn small" style="margin-top:14px" data-go="vendas">Abrir comanda para ela</button>';
+  }
+  $("patDetail").innerHTML=
+    '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+      '<span class="avatar" style="width:54px;height:54px;font-size:18px" aria-hidden="true">'+initials(p.name)+"</span>"+
+      '<div style="flex:1;min-width:180px"><h2 class="sec-title" style="font-size:20px">'+esc(p.name)+"</h2>"+
+      '<p style="color:var(--muted);font-size:13.5px">'+esc(p.phone)+" · "+esc(p.since)+"</p>"+
+      '<p style="color:var(--muted);font-size:13px;margin-top:3px">✉️ '+esc(p.email||"e-mail não informado")+'</p>'+'<p style="margin-top:6px"><span class="pill teal">'+esc(p.classificacao||p.tag)+'</span> '+
+      '<span class="pill gray">Veio de: '+esc(p.origem||"Cadastro manual")+'</span> '+
+      (p.consentWa?'<span class="pill green">WhatsApp autorizado</span>':'<span class="pill red">Sem WhatsApp</span>')+' '+
+      (p.consentEmail?'<span class="pill green">E-mail autorizado</span>':'<span class="pill red">Sem e-mail</span>')+'</p></div></div>'+
+    '<div class="actions" style="margin:14px 0 2px">'+
+      '<button class="btn small" onclick="scheduleFor(\''+p.name.replace(/'/g,"")+'\')">📅 Agendar consulta</button>'+
+      '<button class="btn small ghost" onclick="toast(\'Na versão real, abriria a conversa no WhatsApp da clínica.\')">💬 WhatsApp</button>'+
+      '<button class="btn small ghost" data-go="vendas">🧾 Nova comanda</button></div>'+
+    '<div class="tabs" role="tablist" aria-label="Partes da ficha">'+PAT_TABS.map(function(t){
+      return '<button class="tabbtn'+(t[0]===patTab?" on":"")+'" onclick="setPatTab(\''+t[0]+'\')">'+t[1]+"</button>";
+    }).join("")+"</div>"+body+(patTab==="resumo"&&typeof commHistoryHtml==="function"?commHistoryHtml(p):"");
+  var file=$("anFile");
+  if(file)file.addEventListener("change",function(){
+    if(this.files&&this.files[0]){p.anamnese.anexo=this.files[0].name;
+      $("attachLabel").textContent="Anexado: "+this.files[0].name+" (simulação)";
+      toast("📎 Arquivo anexado à ficha (simulação). Toque em Salvar ficha.");}
+  });
+}
+function setPhotoRegion(r){photoRegion=r;renderPatientDetail()}
+function sendAnamneseLink(){
+  var p=patients.filter(function(x){return x.id===selPatient})[0];
+  openModal("Enviar ficha de anamnese","Prévia da mensagem que "+p.name.split(" ")[0]+" receberia no WhatsApp:",
+    '<div class="wa-preview"><div class="wa-bubble">Oi, '+esc(p.name.split(" ")[0])+'! 💚 Antes da sua consulta, preenche rapidinho sua ficha de anamnese aqui: clinica.exemplo/anamnese\n\nLeva 2 minutinhos e ajuda a gente a cuidar melhor de você.<div class="tick">agora ✓✓</div></div></div>',
+    "Entendi");
+}
+function openDoc(type){
+  var p=patients.filter(function(x){return x.id===selPatient})[0];
+  var e=patExtra(p);
+  var lines={
+   "Avaliação capilar":"Queixa principal: "+(p.anamnese.queixa||"a preencher")+".\nPlano indicado: "+e.plano.protocolo+".",
+   "Laudo de evolução":"Período avaliado com fotos de antes/depois e tricoscopia por região do couro cabeludo.\nSessões realizadas: "+e.plano.feitas+" de "+(e.plano.total||"—")+".",
+   "Termo de consentimento":"Declaro que fui orientada sobre o procedimento, benefícios, riscos e cuidados, e autorizo a realização do tratamento.",
+   "Orientações pós-sessão":"Evitar lavar o cabelo por 24h, não usar boné apertado no dia e manter o home care indicado.",
+   "Orçamento do tratamento":(e.pacotes[0]?e.pacotes[0][0]+" — "+money(e.pacotes[0][2])+" ("+e.pacotes[0][1]+").":"Orçamento a montar após a avaliação.")+"\nPagamento: Pix ou cartão em até 3x."
+  };
+  openModal(type+" — prévia demonstrativa",p.name+" · documento de exemplo, sem valor clínico ou jurídico",
+    '<div class="stat-box" style="white-space:pre-line;line-height:1.65;font-size:14.5px">'+esc(lines[type]||"")+
+    "\n\nClínica (demonstração) · 17 de dezembro de 2026</div>"+
+    '<div class="actions" style="margin-top:14px"><button class="btn wa small" onclick="enqueueDocWhatsApp(\''+type+'\')">💬 Enviar pelo WhatsApp</button>'+'<button class="btn ghost small" onclick="enqueueEmailForPatient(\'laudo\')">✉️ Enviar por e-mail</button>'+
+    '<button class="btn ghost small" onclick="toast(\'Prévia demonstrativa — na versão real, baixa em PDF.\')">Baixar PDF</button></div>',
+    "Fechar prévia");
+}
+if($("patClassFilter"))$("patClassFilter").addEventListener("change",renderPatients);
+
+/* ---------- início: aniversariantes e pendências ---------- */
+function renderHomeExtras(){
+  var bdays=[["Fernanda Lima","Amanhã, 18 de dezembro","Em tratamento"],["Mariana Costa","21 de dezembro","VIP"],["Patrícia Gomes","28 de dezembro","Retorno"]];
+  $("birthdayList").innerHTML=bdays.map(function(b){
+    return '<div class="row"><div class="avatar" aria-hidden="true">'+initials(b[0])+'</div>'+
+      '<div class="grow"><button class="linklike" onclick="openPatientByName(\''+b[0]+'\')">'+b[0]+'</button>'+
+      '<div class="meta">'+b[1]+" · "+b[2]+'</div></div><span class="pill teal">Mensagem automática ligada</span></div>';
+  }).join("");
+  var pend=[
+    ["2 consultas aguardando confirmação","Lembrete automático já programado","agenda","Ver agenda"],
+    ["Ficha da Juliana Prado 43% completa","Enviar anamnese pelo WhatsApp antes das 10h30","pacientes","Abrir pacientes"],
+    ["1 conta vencida para cobrar","Lembrete gentil com Pix, em um toque","financeiro","Ver caixa"],
+    ["2 produtos abaixo do estoque mínimo","Tônico e máscara capilar","vendas","Ver estoque"],
+    ["Lead prioritária esperando agendamento","Tatiane M. concluiu a triagem","whatsapp","Ver WhatsApp"]];
+  $("pendingList").innerHTML=pend.map(function(x){
+    return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+x[0]+'</div>'+
+      '<div class="meta">'+x[1]+'</div></div><button class="btn small ghost" data-go="'+x[2]+'">'+x[3]+"</button></div>";
+  }).join("");
+}
+
+/* ---------- link público: serviços e horários configuráveis ---------- */
+var onlineServices=[["Avaliação capilar",true],["Primeira consulta",true],["Terapia capilar",true],["Mesoterapia",false],["Laser de baixa potência",true]];
+var onlineTimes=[["09:00",true],["10:30",true],["13:00",true],["15:00",true],["16:30",false],["Sábado 10:00",true]];
+function renderOnline(){
+  $("onlineServices").innerHTML=onlineServices.map(function(sx,i){
+    return '<button type="button" class="chip'+(sx[1]?" on":"")+'" onclick="toggleOnline(\'s\','+i+')">'+(sx[1]?"✓ ":"")+sx[0]+"</button>";
+  }).join("");
+  $("onlineTimes").innerHTML=onlineTimes.map(function(t,i){
+    return '<button type="button" class="chip'+(t[1]?" on":"")+'" onclick="toggleOnline(\'t\','+i+')">'+(t[1]?"✓ ":"")+t[0]+"</button>";
+  }).join("");
+}
+function toggleOnline(kind,i){
+  var arr=kind==="s"?onlineServices:onlineTimes;arr[i][1]=!arr[i][1];renderOnline();
+  toast(arr[i][0]+(arr[i][1]?" agora aparece no link de agendamento.":" saiu do link de agendamento."));
+}
+function copyLink(link){
+  function done(){toast("Link copiado: "+link+" (demonstração)")}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(done,done);else done();
+}
+function previewOnline(){
+  var serv=onlineServices.filter(function(x){return x[1]}).map(function(x){return x[0]});
+  var times=onlineTimes.filter(function(x){return x[1]}).map(function(x){return x[0]});
+  openModal("Como a paciente enxerga","Prévia do link público de agendamento (demonstração)",
+    '<div class="stat-box"><b>Agende sua consulta 💚</b>'+
+    '<p style="font-size:13.5px;color:var(--muted);margin:8px 0">1. Escolha o serviço</p>'+
+    '<div class="chips">'+serv.map(function(x){return '<span class="chip on">'+esc(x)+"</span>"}).join("")+"</div>"+
+    '<p style="font-size:13.5px;color:var(--muted);margin:14px 0 8px">2. Escolha o horário</p>'+
+    '<div class="chips">'+times.map(function(x){return '<span class="chip">'+esc(x)+"</span>"}).join("")+"</div>"+
+    '<p style="font-size:13.5px;color:var(--muted);margin:14px 0 0">3. Nome e WhatsApp → ela recebe a confirmação na hora e você vê na agenda. Paciente nova também pode se cadastrar e preencher a anamnese pelo link de cadastro.</p></div>',
+    "Entendi");
+}
+
+/* ---------- financeiro: contas a pagar, vencidos e comissões ---------- */
+var payables=[
+ {id:1,desc:"Aluguel da sala",value:1800,due:"Vence amanhã, 18 dez",late:false},
+ {id:2,desc:"Fornecedor de produtos capilares",value:640,due:"Vence 20 dez",late:false},
+ {id:3,desc:"Internet e telefone",value:149,due:"Venceu 15 dez",late:true},
+ {id:4,desc:"Parcela do equipamento de laser",value:890,due:"Vence 22 dez",late:false}];
+var overdue=[{name:"Carla Nogueira",desc:"Pacote terapia (parcela vencida)",value:280,days:"venceu há 3 dias"}];
+function renderFinanceExtras(){
+  $("payables").innerHTML=payables.length?payables.map(function(x){
+    return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+esc(x.desc)+'</div>'+
+      '<div class="meta">'+esc(x.due)+'</div></div><b>'+money(x.value)+"</b>"+
+      (x.late?'<span class="pill red">Vencida</span>':"")+
+      '<button class="btn small" onclick="payNow('+x.id+')">Paguei</button></div>';
+  }).join(""):'<div class="empty">🎉 Nenhuma conta a pagar por aqui.</div>';
+  $("overdueList").innerHTML=overdue.length?overdue.map(function(o){
+    return '<div class="row"><div class="avatar" aria-hidden="true">'+initials(o.name)+'</div>'+
+      '<div class="grow"><button class="linklike" onclick="openPatientByName(\''+o.name+'\')">'+o.name+'</button>'+
+      '<div class="meta">'+esc(o.desc)+" · "+esc(o.days)+'</div></div><b>'+money(o.value)+"</b></div>";
+  }).join(""):'<div class="empty">Nenhum vencido. 🎉</div>';
+  var comm=[["Dra. Aline","Sessões e avaliações do mês",1843],["Secretária (recepção)","Vendas de pacotes indicadas",320],["Equipe clínica","Procedimentos realizados",610]];
+  $("commissions").innerHTML=comm.map(function(c){
+    return '<div class="close-line"><span>'+c[0]+'<br><small style="color:var(--muted)">'+c[1]+'</small></span><b>'+money(c[2])+"</b></div>";
+  }).join("")+'<p style="font-size:12.5px;color:var(--muted);margin-top:8px">Valores de demonstração, calculados sobre as vendas do mês.</p>';
+}
+function payNow(id){
+  var x=payables.filter(function(y){return y.id===id})[0];
+  payables=payables.filter(function(y){return y.id!==id});
+  entries.push({id:nextEntryId++,type:"out",desc:x.desc,value:x.value,method:"Pix",time:"agora"});
+  renderFinance();renderFinanceExtras();
+  toast("✓ "+x.desc+" paga e lançada como saída no caixa.");
+}
+function chargeOverdue(){
+  if(!overdue.length){toast("Nenhum vencido para cobrar. 🎉");return}
+  var o=overdue[0];
+  openModal("Cobrança pelo WhatsApp","Prévia da mensagem gentil para "+o.name+" (simulação):",
+    '<div class="wa-preview"><div class="wa-bubble">Oi, '+esc(o.name.split(" ")[0])+'! 💚 Passando só pra lembrar da parcela de '+money(o.value)+
+    ' do seu pacote, que venceu há 3 dias.\n\nSe já pagou, desconsidera, tá? Se quiser, te mando a chave Pix por aqui mesmo. Obrigada!<div class="tick">agora ✓✓</div></div></div>'+
+    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">O robô pode mandar essa cobrança no WhatsApp por QR code e também por e-mail, só com consentimento — e para assim que o pagamento cai.</p>',
+    "Entendi");
+}
+
+/* ---------- central única de automações do WhatsApp ---------- */
+var automations=[
+ {id:"confirmacao",name:"Confirmação ao agendar",when:"Na hora em que a consulta é marcada",on:true,sent:62,resp:"—",conv:"100% recebem",
+  msg:"Oi, {nome}! Sua consulta está agendada para {data}, às {hora}. Te esperamos! 💚"},
+ {id:"lembrete",name:"Lembrete de consulta",when:"24h e 2h antes, pedindo confirmação",on:true,sent:118,resp:"91% confirmam",conv:"Faltas caíram p/ 3 no mês",
+  msg:"Oi, {nome}! Amanhã às {hora} você tem consulta aqui. Confirma pra gente? 💚"},
+ {id:"pos",name:"Pós-sessão e cuidados",when:"2h depois da sessão realizada",on:true,sent:54,resp:"38% respondem",conv:"12 reagendaram sozinhas",
+  msg:"Oi, {nome}! Como você está depois da sessão de hoje? Seguem os cuidados em casa 💚"},
+ {id:"reativacao",name:"Reativação de inativas",when:"Paciente sem vir há 45 dias",on:true,sent:23,resp:"9 responderam",conv:"4 voltaram a agendar",
+  msg:"Oi, {nome}! Sentimos sua falta por aqui. Quer retomar seu tratamento? Temos horários essa semana 💚"},
+ {id:"aniversario",name:"Aniversário",when:"No dia do aniversário da paciente",on:true,sent:8,resp:"6 agradeceram",conv:"2 agendaram avaliação",
+  msg:"Feliz aniversário, {nome}! 🎂 Que seu ano seja leve — e seu cabelo também 💚"},
+ {id:"cobranca",name:"Cobrança de vencidos",when:"1 dia após o vencimento, com Pix",on:true,sent:11,resp:"8 pagaram",conv:"R$ 2.140 recuperados",
+  msg:"Oi, {nome}! Só lembrando da parcela de {valor}. Te mando a chave Pix por aqui? 💚"},
+ {id:"anamnese",name:"Envio da anamnese",when:"Ao agendar a primeira consulta",on:true,sent:19,resp:"16 preencheram",conv:"Ficha pronta antes da consulta",
+  msg:"Oi, {nome}! Preenche rapidinho sua ficha antes da consulta: {link} 💚"},
+ {id:"triagem",name:"Triagem humanizada de leads",when:"Quando um lead do anúncio chama no WhatsApp",on:true,sent:27,resp:"21 concluíram",conv:"9 viraram agendamento",
+  msg:"Oi! Que bom te ver por aqui 💚 Sou a assistente da clínica. Me conta: o que mais te incomoda no seu cabelo hoje?"},
+ {id:"laudo",name:"Envio de laudo e evolução",when:"Quando você aprova o documento na ficha",on:false,sent:0,resp:"—",conv:"Aguardando você ligar",
+  msg:"Oi, {nome}! Seu laudo de evolução ficou pronto, com as fotos do período 💚"}];
+function renderAutomations(){
+  var sent=automations.reduce(function(sx,a){return sx+a.sent},0);
+  var on=automations.filter(function(a){return a.on}).length;
+  $("autoKpis").innerHTML=
+    '<div class="card kpi"><div class="lbl">Automações ligadas</div><div class="val">'+on+" de "+automations.length+'</div><div class="hint">Todas num lugar só</div></div>'+
+    '<div class="card kpi"><div class="lbl">Mensagens no mês</div><div class="val">'+sent+'</div><div class="hint">Demonstração</div></div>'+
+    '<div class="card kpi"><div class="lbl">Confirmações pelo lembrete</div><div class="val">91%</div><div class="hint">Sem você precisar cobrar</div></div>'+
+    '<div class="card kpi"><div class="lbl">Canal do WhatsApp</div><div class="val" style="font-size:22px;padding-top:5px">QR code</div><div class="hint">Sem API oficial da Meta</div></div>';
+  $("autoGrid").innerHTML=automations.map(function(a){
+    return '<article class="card partner"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
+      "<h3>"+a.name+"</h3>"+(a.on?'<span class="pill green">Ligada</span>':'<span class="pill gray">Pausada</span>')+"</div>"+
+      '<p style="font-size:13.5px;color:var(--muted);line-height:1.55">'+a.when+"</p>"+
+      '<div class="auto-metrics"><span class="pill blue">'+a.sent+' enviadas</span><span class="pill teal">'+a.resp+'</span></div>'+
+      '<p style="font-size:13px;color:var(--muted);flex:1">Resultado: <b style="color:var(--ink)">'+a.conv+"</b></p>"+
+      '<div class="actions"><button class="btn small toggle-btn '+(a.on?"ghost":"")+'" onclick="toggleAuto(\''+a.id+'\')">'+(a.on?"Pausar":"Ligar agora")+"</button>"+
+      '<button class="btn small ghost" onclick="previewAuto(\''+a.id+'\')">Ver mensagem</button></div></article>';
+  }).join("");
+}
+function toggleAuto(id){
+  var a=automations.filter(function(x){return x.id===id})[0];a.on=!a.on;renderAutomations();
+  toast(a.on?"🔔 Automação “"+a.name+"” ligada.":"Automação “"+a.name+"” pausada. Nada sai sem você religar.");
+}
+function previewAuto(id){
+  var a=automations.filter(function(x){return x.id===id})[0];
+  openModal(a.name,"Quando sai: "+a.when+" · prévia da mensagem",
+    '<div class="wa-preview"><div class="wa-bubble">'+esc(a.msg)+'<div class="tick">agora ✓✓</div></div></div>'+
+    '<div class="field" style="margin-top:14px"><label class="f" for="autoMsgEdit">Editar texto da mensagem</label>'+
+    '<textarea id="autoMsgEdit" rows="4">'+esc(a.msg)+'</textarea></div>'+
+    '<button class="btn small" onclick="saveAutoMsg(\''+a.id+'\')">Salvar texto</button>'+
+    '<p style="font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55">Os trechos entre chaves são preenchidos sozinhos. O robô envia pela sessão por QR code, só para quem autorizou.</p>',     "Entendi");
+}
+
+/* ---------- protocolos, pacotes e serviços ---------- */
+var protocols=[
+ {name:"Protocolo queda pós-parto",steps:["Higienização suave","Esfoliação do couro","Terapia capilar + tônico","Laser de baixa potência"],products:"Tônico fortalecedor, máscara calmante",freq:"Semanal",sessions:8,price:1600},
+ {name:"Protocolo afinamento / coroa",steps:["Tricoscopia da coroa","Mesoterapia","Laser de baixa potência","Fotos de evolução"],products:"Ampolas de mesoterapia, tônico",freq:"A cada 15 dias",sessions:10,price:2900},
+ {name:"Protocolo couro sensível",steps:["Avaliação da descamação","Terapia calmante","Laser de baixa potência"],products:"Loção calmante, shampoo suave",freq:"Semanal",sessions:12,price:1980}];
+var packages=[
+ {name:"Avaliação capilar",kind:"Serviço avulso",sessions:1,validity:"—",price:250},
+ {name:"Pacote terapia capilar",kind:"Pacote",sessions:8,validity:"90 dias",price:1600},
+ {name:"Pacote mesoterapia",kind:"Pacote",sessions:10,validity:"120 dias",price:2900},
+ {name:"Pacote laser de baixa potência",kind:"Pacote",sessions:12,validity:"120 dias",price:1980},
+ {name:"Consulta de retorno",kind:"Serviço avulso",sessions:1,validity:"—",price:180}];
+function renderTreatments(){
+  $("protocolGrid").innerHTML=protocols.map(function(pr,i){
+    return '<article class="card partner"><h3>'+esc(pr.name)+"</h3>"+
+      '<p style="font-size:13px;color:var(--muted)">'+pr.sessions+" sessões · "+esc(pr.freq)+" · pacote "+money(pr.price)+"</p>"+
+      '<ol style="margin:4px 0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--muted);flex:1">'+
+      pr.steps.map(function(st){return "<li>"+esc(st)+"</li>"}).join("")+"</ol>"+
+      '<p style="font-size:13px;color:var(--muted)"><b style="color:var(--ink)">Produtos:</b> '+esc(pr.products)+"</p>"+
+      '<div class="actions"><button class="btn small" onclick="useProtocol('+i+')">Usar num plano de paciente</button></div></article>';
+  }).join("");
+  $("planExample").innerHTML=planHtml(patients[0]);
+  $("packageGrid").innerHTML=packages.map(function(pk,i){
+    return '<article class="card partner"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
+      "<h3>"+esc(pk.name)+'</h3><span class="pill teal">'+esc(pk.kind)+"</span></div>"+
+      '<p style="font-size:13.5px;color:var(--muted);flex:1">'+(pk.sessions?pk.sessions+(pk.sessions>1?" sessões":" sessão"):"Item de venda")+
+      (pk.validity!=="—"?" · validade de "+pk.validity:"")+"</p>"+
+      '<div style="font-size:24px;font-weight:800">'+money(pk.price)+"</div>"+
+      '<div class="actions"><button class="btn small" onclick="sellItem(\'pkg:'+i+'\')">Vender na comanda</button></div></article>';
+  }).join("");
+}
+function useProtocol(i){
+  go("pacientes");patTab="sessoes";renderPatients();
+  toast("Protocolo “"+protocols[i].name+"” selecionado. Abra a ficha da paciente para montar o plano dela.");
+}
+$("protoForm").addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var name=$("protoName").value.trim();if(!name)return;
+  var steps=$("protoSteps").value.split("\n").map(function(x){return x.replace(/^\d+[.)]\s*/,"").trim()}).filter(Boolean);
+  protocols.unshift({name:name,steps:steps.length?steps:["Etapa a detalhar"],products:$("protoProducts").value.trim()||"A definir",
+    freq:$("protoFreq").value,sessions:parseInt($("protoSessions").value)||8,price:parseFloat($("protoPrice").value)||0});
+  renderTreatments();fillComandaItems();
+  toast("✓ Protocolo “"+name+"” criado e já disponível para montar planos.");
+  this.reset();$("protoSessions").value=8;$("protoPrice").value=1600;
+});
+
+/* ---------- produtos, estoque e comanda ---------- */
+var products=[
+ {id:1,name:"Tônico fortalecedor 120ml",price:129,stock:3,min:6},
+ {id:2,name:"Máscara capilar calmante",price:98,stock:4,min:8},
+ {id:3,name:"Shampoo suave 300ml",price:79,stock:18,min:6},
+ {id:4,name:"Ampolas de mesoterapia (cx)",price:420,stock:9,min:4},
+ {id:5,name:"Loção calmante couro cabeludo",price:86,stock:12,min:5},
+ {id:6,name:"Kit home care completo",price:320,stock:7,min:3}];
+var todaySales=[{desc:"Kit home care — Fernanda Lima",value:180,method:"Dinheiro"}];
+function renderProducts(){
+  $("productGrid").innerHTML=products.map(function(pr){
+    var low=pr.stock<pr.min;
+    return '<article class="card partner"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
+      "<h3>"+esc(pr.name)+"</h3>"+(low?'<span class="pill red">⚠️ Repor</span>':'<span class="pill green">Estoque ok</span>')+"</div>"+
+      '<p style="font-size:13.5px;color:var(--muted);flex:1">Preço de venda '+money(pr.price)+" · mínimo "+pr.min+" un.</p>"+
+      '<div style="display:flex;align-items:center;gap:12px"><button class="stock-btn" aria-label="Diminuir estoque de '+esc(pr.name)+'" onclick="adjustStock('+pr.id+',-1)">−</button>'+
+      '<b style="font-size:20px;min-width:74px;text-align:center">'+pr.stock+" un.</b>"+
+      '<button class="stock-btn" aria-label="Aumentar estoque de '+esc(pr.name)+'" onclick="adjustStock('+pr.id+',1)">+</button></div>'+
+      '<div class="actions"><button class="btn small ghost" onclick="sellItem(\'prod:'+pr.id+'\')">Vender na comanda</button></div></article>';
+  }).join("");
+  var low=products.filter(function(pr){return pr.stock<pr.min});
+  $("lowStock").innerHTML=low.length?low.map(function(pr){
+    return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+esc(pr.name)+'</div>'+
+      '<div class="meta">'+pr.stock+" em estoque · mínimo "+pr.min+"</div></div>"+
+      '<button class="btn small" onclick="adjustStock('+pr.id+',10)">Recebi +10</button></div>';
+  }).join(""):'<div class="empty">Estoque saudável. 🎉</div>';
+  $("todaySales").innerHTML=todaySales.map(function(sx){
+    return '<div class="row"><div class="grow"><div class="name" style="font-size:14.5px">'+esc(sx.desc)+'</div>'+
+      '<div class="meta">'+esc(sx.method)+'</div></div><b>'+money(sx.value)+"</b></div>";
+  }).join("");
+}
+function adjustStock(id,delta){
+  var pr=products.filter(function(x){return x.id===id})[0];
+  pr.stock=Math.max(0,pr.stock+delta);renderProducts();
+  toast(pr.name+": "+pr.stock+" un. em estoque"+(pr.stock<pr.min?" — abaixo do mínimo ⚠️":"."));
+}
+function comandaItems(){
+  var items=packages.map(function(pk,i){return {key:"pkg:"+i,label:pk.name+" — "+money(pk.price),name:pk.name,price:pk.price}});
+  products.forEach(function(pr){items.push({key:"prod:"+pr.id,label:pr.name+" — "+money(pr.price),name:pr.name,price:pr.price,productId:pr.id})});
+  return items;
+}
+function fillComandaItems(){
+  var cur=$("cmdItem").value;
+  $("cmdItem").innerHTML=comandaItems().map(function(it){
+    return '<option value="'+it.key+'">'+esc(it.label)+"</option>";
+  }).join("");
+  if(cur)$("cmdItem").value=cur;
+  $("cmdPatient").innerHTML=patients.map(function(p){return "<option>"+esc(p.name)+"</option>"}).join("")+"<option>Cliente avulsa</option>";
+  updateComanda();
+}
+function currentComanda(){
+  var it=comandaItems().filter(function(x){return x.key===$("cmdItem").value})[0]||comandaItems()[0];
+  var qty=Math.max(1,parseInt($("cmdQty").value)||1);
+  var disc=Math.min(90,Math.max(0,parseFloat($("cmdDiscount").value)||0));
+  var gross=it.price*qty, total=gross*(1-disc/100);
+  var inst=parseInt($("cmdInstallments").value)||1;
+  return {item:it,qty:qty,disc:disc,gross:gross,total:total,inst:inst,per:total/inst,method:$("cmdMethod").value,patient:$("cmdPatient").value};
+}
+function updateComanda(){
+  var c=currentComanda();
+  $("cmdSummary").innerHTML='<div class="close-line"><span>'+esc(c.item.name)+" × "+c.qty+'</span><b>'+money(c.gross)+"</b></div>"+
+    (c.disc?'<div class="close-line"><span>Desconto de '+c.disc+'%</span><b class="money-out">− '+money(c.gross-c.total)+"</b></div>":"")+
+    '<div class="close-line total"><span>Total</span><span>'+money(c.total)+"</span></div>"+
+    '<p style="font-size:13.5px;color:var(--muted);margin-top:8px">'+esc(c.method)+
+    (c.inst>1?" em "+c.inst+"x de "+money(c.per):" à vista")+" · paciente: "+esc(c.patient)+"</p>";
+}
+["cmdItem","cmdQty","cmdDiscount","cmdMethod","cmdInstallments","cmdPatient"].forEach(function(id){
+  $(id).addEventListener("input",updateComanda);$(id).addEventListener("change",updateComanda);
+});
+function sellItem(key){
+  go("vendas");fillComandaItems();$("cmdItem").value=key;updateComanda();
+  setTimeout(function(){$("cmdPatient").focus()},300);
+  toast("Item na comanda ✓ Confira desconto e parcelas e finalize.");
+}
+$("comandaForm").addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var c=currentComanda();
+  entries.push({id:nextEntryId++,type:"in",desc:"Comanda: "+c.item.name+" — "+c.patient,value:Math.round(c.total*100)/100,method:c.method,time:"agora"});
+  todaySales.unshift({desc:c.item.name+" — "+c.patient,value:Math.round(c.total*100)/100,method:c.method+(c.inst>1?" "+c.inst+"x":"")});
+  if(c.item.productId){
+    var pr=products.filter(function(x){return x.id===c.item.productId})[0];
+    pr.stock=Math.max(0,pr.stock-c.qty);
+  }
+  renderFinance();renderProducts();
+  openModal("Venda finalizada ✓","Comanda lançada no caixa (demonstração)",
+    '<div class="close-line"><span>'+esc(c.item.name)+" × "+c.qty+'</span><b>'+money(c.gross)+"</b></div>"+
+    (c.disc?'<div class="close-line"><span>Desconto</span><b>− '+money(c.gross-c.total)+"</b></div>":"")+
+    '<div class="close-line total"><span>Total · '+esc(c.method)+(c.inst>1?" "+c.inst+"x de "+money(c.per):"")+'</span><span>'+money(c.total)+"</span></div>"+
+    '<p style="font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.6">Paciente: '+esc(c.patient)+
+    ". O valor já entrou no caixa de hoje"+(c.item.productId?" e o estoque foi baixado":"")+
+    ". O robô pode mandar o recibo pelo WhatsApp (QR code) ou por e-mail.</p>","Perfeito");
+});
+
+/* ---------- equipe, permissões e relatórios ---------- */
+var PERMS=["Agenda","Pacientes","Caixa e financeiro","WhatsApp, robô e e-mails","Estoque e vendas","Relatórios"];
+var team=[
+ {name:"Dra. Aline",role:"Profissional responsável",perms:[true,true,true,true,true,true]},
+ {name:"Secretária / recepção",role:"Agenda, confirmações e cadastro",perms:[true,true,false,true,false,false]},
+ {name:"Equipe clínica",role:"Sessões e protocolos",perms:[true,true,false,false,true,false]}];
+function renderTeam(){
+  $("teamGrid").innerHTML=team.map(function(m,mi){
+    return '<article class="card partner"><div style="display:flex;gap:12px;align-items:center">'+
+      '<span class="avatar" aria-hidden="true">'+initials(m.name)+'</span><div><h3>'+esc(m.name)+"</h3>"+
+      '<p style="font-size:13px;color:var(--muted)">'+esc(m.role)+"</p></div></div>"+
+      '<p style="font-size:12.5px;font-weight:700;color:var(--muted)">O QUE PODE VER E MEXER (toque para ligar/desligar)</p>'+
+      '<div class="chips">'+PERMS.map(function(pn,pi){
+        return '<button type="button" class="perm-chip'+(m.perms[pi]?" on":"")+'" onclick="togglePerm('+mi+","+pi+')">'+(m.perms[pi]?"✓ ":"")+pn+"</button>";
+      }).join("")+"</div></article>";
+  }).join("");
+  var origins=[["Anúncio (Instagram/Google)",11],["Indicação de paciente",5],["Parceiros (academias/salões)",2],["Passou na porta",1]];
+  $("originBars").innerHTML=origins.map(function(o){
+    return '<div class="bar-row"><span>'+o[0]+'</span><span class="progress"><i style="width:'+Math.round(o[1]/19*100)+'%"></i></span><b>'+o[1]+"</b></div>";
+  }).join("")+'<p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.55">O anúncio traz a maioria — e a triagem do WhatsApp já filtra quem chega por ele.</p>';
+}
+function togglePerm(mi,pi){
+  team[mi].perms[pi]=!team[mi].perms[pi];renderTeam();
+  toast(team[mi].name+(team[mi].perms[pi]?" agora pode acessar: ":" não acessa mais: ")+PERMS[pi]+".");
+}
+$("addMemberBtn").onclick=function(){
+  team.push({name:"Nova colaboradora",role:"Defina o cargo e as permissões",perms:[true,true,false,false,false,false]});
+  renderTeam();toast("Colaboradora adicionada (exemplo). Ajuste as permissões nos botões dela.");
+};
+function downloadCsv(filename,rows){
+  var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(";")}).join("\n");
+  var blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  toast("📊 Planilha demonstrativa baixada: "+filename);
+}
+function exportCsv(){
+  downloadCsv("relatorio-mes-demonstracao.csv",[
+    ["Relatório do mês (demonstração — dados fictícios)"],
+    ["Receita de dezembro","R$ 18.430"],["Meta","R$ 25.000"],["Consultas realizadas",62],
+    ["Faltas",3],["Pacientes novas",19],["Ticket médio","R$ 297"],[],
+    ["Origem das pacientes novas","Quantidade"],["Anúncio",11],["Indicação",5],["Parceiros",2],["Passou na porta",1]]);
+}
+function exportFinanceCsv(){
+  var rows=[["Movimentações do caixa de hoje (demonstração)"],["Tipo","Descrição","Valor","Forma de pagamento","Hora"]];
+  entries.forEach(function(e){rows.push([e.type==="in"?"Entrada":"Saída",e.desc,e.value.toFixed(2).replace(".",","),e.method,e.time])});
+  downloadCsv("caixa-hoje-demonstracao.csv",rows);
+}
+function reportPreview(){
+  openModal("Resumo do mês — prévia para imprimir","Dezembro de 2026 · demonstração com dados fictícios",
+    '<div class="close-line"><span>Receita do mês</span><b>R$ 18.430</b></div>'+
+    '<div class="close-line"><span>Consultas realizadas</span><b>62</b></div>'+
+    '<div class="close-line"><span>Faltas</span><b>3</b></div>'+
+    '<div class="close-line"><span>Pacientes novas</span><b>19</b></div>'+
+    '<div class="close-line"><span>Ticket médio</span><b>R$ 297</b></div>'+
+    '<p style="font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.6">Na versão real, esta página sai pronta para imprimir ou salvar em PDF pelo navegador.</p>',
+    "Entendi");
+}
+
+
+/* ---------- WhatsApp por QR code + robô Python + e-mails ---------- */
+var PAT_CONTACT={1:{email:"mariana.costa@exemplo.com",consentWa:true,consentEmail:true},
+ 2:{email:"juliana.prado@exemplo.com",consentWa:true,consentEmail:true},
+ 3:{email:"fernanda.lima@exemplo.com",consentWa:true,consentEmail:false},
+ 4:{email:"patricia.gomes@exemplo.com",consentWa:true,consentEmail:true}};
+patients.forEach(function(p){var c=PAT_CONTACT[p.id];if(c){p.email=c.email;p.consentWa=c.consentWa;p.consentEmail=c.consentEmail}});
+var qrSession={state:"conectado",number:"(13) 9 9000-0000",device:"Celular da clínica (demonstração)",lastSync:"hoje às 22:58",since:"conectado há 6 dias"};
+var robotPaused=false,nextTaskId=11,nextEmailId=7;
+var robotQueue=[
+ {id:1,type:"Confirmação ao agendar",channel:"WhatsApp",patient:"Beatriz Santos",when:"agora",status:"aguardando",attempts:0,detail:"Primeira consulta · sex 18, 09:30"},
+ {id:2,type:"Confirmação ao agendar",channel:"E-mail",patient:"Beatriz Santos",when:"agora",status:"aguardando",attempts:0,detail:"beatriz.santos@exemplo.com",emailId:1},
+ {id:3,type:"Lembrete de consulta",channel:"WhatsApp",patient:"Fernanda Lima",when:"hoje, 11:00",status:"aguardando",attempts:0,detail:"24h antes · pede confirmação"},
+ {id:4,type:"Lembrete de consulta",channel:"E-mail",patient:"Mariana Costa",when:"amanhã, 08:00",status:"aguardando",attempts:0,detail:"mariana.costa@exemplo.com",emailId:2},
+ {id:5,type:"Pós-sessão e cuidados",channel:"WhatsApp",patient:"Mariana Costa",when:"hoje, 11:00",status:"aguardando",attempts:0,detail:"2h depois da sessão 6"},
+ {id:6,type:"Envio da anamnese",channel:"E-mail",patient:"Juliana Prado",when:"hoje, 09:00",status:"aguardando",attempts:0,detail:"juliana.prado@exemplo.com",emailId:3},
+ {id:7,type:"Cobrança de vencidos",channel:"WhatsApp",patient:"Carla Nogueira",when:"amanhã, 10:00",status:"aguardando",attempts:1,detail:"Parcela de R$ 280 · com chave Pix"},
+ {id:8,type:"Aniversário",channel:"E-mail",patient:"Fernanda Lima",when:"amanhã, 09:00",status:"erro",attempts:1,detail:"fernanda.lima@exemplo.com",error:"Sem consentimento de e-mail no cadastro",emailId:4},
+ {id:9,type:"Reativação de inativas",channel:"WhatsApp",patient:"Renata Alves",when:"seg 21, 10:00",status:"aguardando",attempts:0,detail:"Sem vir há 45 dias · autorizou contato"},
+ {id:10,type:"Envio de laudo/documentos",channel:"E-mail",patient:"Patrícia Gomes",when:"hoje, 17:00",status:"aguardando",attempts:0,detail:"patricia.gomes@exemplo.com",emailId:5},
+ {id:11,type:"Triagem humanizada de leads",channel:"WhatsApp",patient:"Camila R.",when:"ao responder",status:"aguardando",attempts:0,detail:"Lead do anúncio · uma pergunta por vez"}];
+nextTaskId=12;
+var robotHistory=[
+ {when:"hoje, 22:41",text:"Triagem humanizada iniciada com Camila R. (WhatsApp por QR code).",ok:true,patient:"Camila R."},
+ {when:"hoje, 21:15",text:"E-mail de confirmação entregue para Mariana Costa.",ok:true,patient:"Mariana Costa"},
+ {when:"hoje, 18:02",text:"Pós-sessão enviado no WhatsApp para Patrícia Gomes.",ok:true,patient:"Patrícia Gomes"},
+ {when:"hoje, 16:40",text:"Laudo por e-mail falhou para Fernanda Lima: sem consentimento de e-mail.",ok:false,patient:"Fernanda Lima"},
+ {when:"ontem, 19:20",text:"Sessão do WhatsApp desconectou; 3 tarefas aguardaram e saíram após reconectar pelo QR code.",ok:false,patient:""}];
+var emailTemplates=[
+ {id:"confirmacao",name:"Confirmação de agendamento",when:"Na hora em que a consulta é marcada",on:true,subject:"Sua consulta está agendada 💚",body:"Oi, {nome}!\n\nSua consulta está agendada para {data}, às {hora} ({servico}).\n\nChegue uns 10 minutinhos antes. Se precisar remarcar, responda este e-mail ou chame no WhatsApp.\n\nTe esperamos!"},
+ {id:"lembrete",name:"Lembrete de consulta",when:"24h antes da consulta",on:true,subject:"Lembrete: sua consulta é amanhã",body:"Oi, {nome}!\n\nPassando para lembrar da sua consulta em {data}, às {hora} ({servico}).\n\nConfirma pra gente respondendo este e-mail? 💚"},
+ {id:"anamnese",name:"Envio da anamnese",when:"Ao agendar a primeira consulta",on:true,subject:"Preencha sua ficha antes da consulta",body:"Oi, {nome}!\n\nAntes da sua consulta, preencha rapidinho sua ficha de anamnese: {link}\n\nLeva 2 minutinhos e ajuda a cuidar melhor de você."},
+ {id:"laudo",name:"Laudo e documentos",when:"Quando você aprova o documento na ficha",on:true,subject:"Seu documento da clínica ficou pronto",body:"Oi, {nome}!\n\nSeu laudo/documento ficou pronto e segue neste e-mail. Qualquer dúvida, responda aqui que a equipe te ajuda. 💚"},
+ {id:"cobranca",name:"Cobrança gentil",when:"1 dia após o vencimento",on:true,subject:"Lembrete de parcela em aberto",body:"Oi, {nome}!\n\nSó lembrando da parcela de {valor} em aberto. Se já pagou, desconsidere. Se quiser, respondemos com a chave Pix por aqui mesmo. Obrigada!"},
+ {id:"aniversario",name:"Aniversário",when:"No dia do aniversário da paciente",on:true,subject:"Feliz aniversário, {nome}! 🎂",body:"Feliz aniversário, {nome}! 🎂\n\nQue seu ano seja leve — e seu cabelo também. A equipe da clínica te deseja tudo de bom! 💚"},
+ {id:"reativacao",name:"Reativação",when:"Paciente sem vir há 45 dias",on:false,subject:"Sentimos sua falta por aqui 💚",body:"Oi, {nome}!\n\nSentimos sua falta. Quer retomar seu tratamento? Temos horários esta semana — responda este e-mail que a gente agenda para você."}];
+var emailQueue=[
+ {id:1,template:"confirmacao",patient:"Beatriz Santos",email:"beatriz.santos@exemplo.com",when:"agora",status:"aguardando"},
+ {id:2,template:"lembrete",patient:"Mariana Costa",email:"mariana.costa@exemplo.com",when:"amanhã, 08:00",status:"aguardando"},
+ {id:3,template:"anamnese",patient:"Juliana Prado",email:"juliana.prado@exemplo.com",when:"hoje, 09:00",status:"aguardando"},
+ {id:4,template:"aniversario",patient:"Fernanda Lima",email:"fernanda.lima@exemplo.com",when:"amanhã, 09:00",status:"erro",error:"Sem consentimento de e-mail"},
+ {id:5,template:"laudo",patient:"Patrícia Gomes",email:"patricia.gomes@exemplo.com",when:"hoje, 17:00",status:"aguardando"},
+ {id:6,template:"confirmacao",patient:"Mariana Costa",email:"mariana.costa@exemplo.com",when:"hoje, 21:15",status:"entregue"}];
+function channelPill(ch){return ch==="WhatsApp"?'<span class="pill teal">💬 WhatsApp · QR</span>':'<span class="pill blue">✉️ E-mail</span>'}
+function taskPill(st){
+ if(st==="aguardando")return '<span class="pill amber">Aguardando</span>';
+ if(st==="processando")return '<span class="pill blue">Processando…</span>';
+ if(st==="erro")return '<span class="pill red">Erro</span>';
+ if(st==="bloqueada")return '<span class="pill red">Bloqueada · sem QR</span>';
+ return '<span class="pill green">Concluída</span>';}
+function emailPill(st){
+ if(st==="entregue")return '<span class="pill green">✓ Entregue</span>';
+ if(st==="erro")return '<span class="pill red">Erro</span>';
+ if(st==="enviando")return '<span class="pill blue">Enviando…</span>';
+ return '<span class="pill amber">Aguardando</span>';}
+function qrPatternHtml(){
+ var cells="",seed=42;
+ function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+ for(var y=0;y<21;y++)for(var x=0;x<21;x++){
+   var finder=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);
+   var on;
+   if(finder){var fx=x>13?x-14:x,fy=y>13?y-14:y;on=fx===0||fx===6||fy===0||fy===6||(fx>1&&fx<5&&fy>1&&fy<5)}
+   else on=rnd()>0.52;
+   cells+='<i class="'+(on?"on":"")+'"></i>';}
+ return '<div class="qr-grid" aria-hidden="true">'+cells+"</div>";}
+function renderQrSession(){
+ var connected=qrSession.state==="conectado",connecting=qrSession.state==="conectando";
+ var dot=connected?"":connecting?"wait":"off";
+ var title=connected?"WhatsApp conectado por QR code":connecting?"Aguardando leitura do QR code…":"WhatsApp desconectado";
+ var pill=connected?'<span class="pill green">● Sessão ativa</span>':connecting?'<span class="pill amber">● Conectando…</span>':'<span class="pill red">● Desconectado</span>';
+ var visual=connected?'<div class="qr-ok"><div class="bigcheck" aria-hidden="true">✓</div>Conectado<br><small style="color:var(--muted);font-weight:600">'+esc(qrSession.number)+"</small></div>":qrPatternHtml();
+ var buttons=connected?
+  '<button class="btn small" onclick="syncQr()">↻ Sincronizar agora</button><button class="btn small ghost" onclick="reconnectQr()">Reconectar / trocar número</button><button class="btn small danger-ghost" onclick="disconnectQr()">Simular desconexão</button>':
+  connecting?'<button class="btn small" disabled>Aguardando leitura…</button>':
+  '<button class="btn wa" onclick="connectQr()">▦ Conectar com QR code</button>';
+ $("qrCard").innerHTML=
+  '<div class="qr-layout"><div><div class="qr-box">'+visual+'</div>'+
+  '<p style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px">'+(connected?"Sessão demonstrativa ativa":"QR demonstrativo — não escaneie")+"</p></div>"+
+  '<div><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">'+
+  '<h2 class="sec-title"><span class="status-dot '+dot+'" aria-hidden="true"></span>'+title+"</h2>"+pill+"</div>"+
+  '<p class="sec-sub" style="margin-top:6px">Sem API oficial da Meta: a clínica conecta o próprio número lendo o QR code, como no WhatsApp Web. O robô em Python usa essa sessão para confirmações, lembretes e triagem.</p>'+
+  '<div class="grid mini-grid" style="margin-bottom:14px">'+
+  '<div class="stat-box"><b>Número conectado</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+(connected?esc(qrSession.number):"—")+"</p></div>"+
+  '<div class="stat-box"><b>Última sincronização</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(qrSession.lastSync)+"</p></div>"+
+  '<div class="stat-box"><b>Aparelho</b><p style="color:var(--muted);font-size:13.5px;margin-top:4px">'+esc(qrSession.device)+"</p></div></div>"+
+  (connected?"":'<div class="notice-box" style="margin-bottom:14px"><b>Atenção:</b> enquanto estiver desconectado, as tarefas de WhatsApp ficam na fila e não saem. E-mails continuam. Para reconectar: WhatsApp no celular → Aparelhos conectados → Conectar um aparelho → ler o QR code.</div>')+
+  '<div class="actions">'+buttons+"</div>"+
+  '<p style="font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.6">Conexão por QR code é <b>não oficial</b> e pode cair se o celular ficar sem internet, trocar de aparelho ou a sessão expirar. Use só com consentimento e sem disparo em massa para quem não autorizou.</p>'+
+  "</div></div>";
+ $("qrAlert").classList.toggle("on",qrSession.state==="desconectado");
+ var head=$("waHeadStatus");if(head){head.textContent=connected?"▦ Conectado por QR code · simulação":connecting?"▦ Conectando por QR code…":"⚠️ WhatsApp desconectado";
+  head.className="pill "+(connected?"teal":connecting?"amber":"red");}
+}
+function logRobot(text,ok,patient){robotHistory.unshift({when:"agora",text:text,ok:!!ok,patient:patient||""})}
+function connectQr(){
+ qrSession.state="conectando";renderQrSession();renderRobot();
+ setTimeout(function(){
+  qrSession.state="conectado";qrSession.lastSync="agora";qrSession.since="conectado agora";
+  robotQueue.forEach(function(t){if(t.status==="bloqueada")t.status="aguardando"});
+  logRobot("WhatsApp reconectado pelo QR code. Tarefas bloqueadas voltaram para a fila.",true,"");
+  renderQrSession();renderRobot();toast("✓ WhatsApp conectado por QR code (simulação). A fila voltou a andar.");
+ },1100);}
+function reconnectQr(){qrSession.state="desconectado";renderQrSession();renderRobot();
+ toast("Sessão encerrada na simulação. Toque em “Conectar com QR code” para reconectar.")}
+function disconnectQr(){qrSession.state="desconectado";
+ logRobot("Sessão do WhatsApp desconectou. Tarefas de WhatsApp aguardando reconexão por QR code.",false,"");
+ renderQrSession();renderRobot();toast("⚠️ WhatsApp desconectado. Reconecte pelo QR code para liberar a fila.")}
+function syncQr(){qrSession.lastSync="agora";renderQrSession();toast("✓ Sessão sincronizada agora (simulação).")}
+function taskRow(t){
+ return '<div class="task-row"><span class="task-ico" aria-hidden="true">'+(t.channel==="WhatsApp"?"💬":"✉️")+"</span>"+
+ '<div class="grow" style="flex:1;min-width:0"><div class="name" style="font-size:14.5px">'+esc(t.type)+" — "+esc(t.patient)+"</div>"+
+ '<div class="meta">'+esc(t.when)+" · "+esc(t.detail)+" · tentativas: "+t.attempts+(t.error?"<br><b style=\"color:var(--red)\">"+esc(t.error)+"</b>":"")+"</div></div>"+
+ '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end">'+channelPill(t.channel)+taskPill(t.status)+"</div></div>";}
+function renderRobot(){
+ var waiting=robotQueue.filter(function(t){return t.status==="aguardando"||t.status==="bloqueada"}).length;
+ var errors=robotQueue.filter(function(t){return t.status==="erro"||t.status==="bloqueada"});
+ var emailsWaiting=emailQueue.filter(function(e){return e.status==="aguardando"}).length;
+ $("robotKpis").innerHTML=
+  '<div class="card kpi"><div class="lbl">🤖 Estado do robô</div><div class="val" style="font-size:23px;padding-top:4px">'+(robotPaused?"Pausado":"Ativo")+'</div><div class="hint">Python · fila com tentativas e registro</div></div>'+
+  '<div class="card kpi"><div class="lbl">▦ WhatsApp (QR code)</div><div class="val" style="font-size:23px;padding-top:4px">'+(qrSession.state==="conectado"?"Conectado":qrSession.state==="conectando"?"Conectando":"Desconectado")+'</div><div class="hint">'+esc(qrSession.number)+" · sync "+esc(qrSession.lastSync)+"</div></div>"+
+  '<div class="card kpi"><div class="lbl">⏳ Tarefas aguardando</div><div class="val">'+waiting+'</div><div class="hint">'+emailsWaiting+" e-mail(is) na fila</div></div>"+
+  '<div class="card kpi"><div class="lbl">⚠️ Erros / bloqueios</div><div class="val">'+errors.length+'</div><div class="hint">Com motivo e reprocessamento</div></div>';
+ $("robotStatePill").textContent=robotPaused?"⏸ Robô pausado":"🤖 Robô ativo";
+ $("robotStatePill").className="pill "+(robotPaused?"amber":"teal");
+ $("pauseRobotBtn").textContent=robotPaused?"▶ Retomar robô":"⏸ Pausar robô";
+ $("robotCoverage").innerHTML=["✅ Confirmação ao agendar","🔔 Lembretes 24h e 2h","💆 Pós-sessão e cuidados","🌱 Reativação de inativas","🎂 Aniversário","🧾 Cobrança de vencidos","📋 Envio de anamnese","📄 Laudo e documentos","💬 Triagem humanizada de leads"]
+  .map(function(x){return "<span>"+x+"</span>"}).join("");
+ $("robotQueue").innerHTML=robotQueue.length?robotQueue.map(taskRow).join(""):'<div class="empty">Fila vazia. 🎉</div>';
+ var next=robotQueue.filter(function(t){return t.status==="aguardando"||t.status==="bloqueada"}).slice(0,3);
+ $("robotNext").innerHTML=next.length?next.map(taskRow).join(""):'<div class="empty">Nenhum envio programado.</div>';
+ $("robotErrors").innerHTML=errors.length?errors.map(function(t){
+   return '<div class="task-row"><span class="task-ico" aria-hidden="true">⚠️</span><div class="grow" style="flex:1;min-width:0">'+
+   '<div class="name" style="font-size:14.5px">'+esc(t.type)+" — "+esc(t.patient)+'</div><div class="meta">'+esc(t.error||"Aguardando reconexão do WhatsApp por QR code")+"</div></div>"+
+   '<button class="btn small ghost" onclick="retryTask('+t.id+')">Reprocessar</button></div>';}).join(""):
+  '<div class="empty">Nenhum erro agora. 🎉</div>';
+ $("robotHistory").innerHTML=robotHistory.slice(0,8).map(function(h){
+   return '<li><span class="when">'+esc(h.when)+" · "+(h.ok?"✓ sucesso":"⚠️ atenção")+"</span><br>"+esc(h.text)+"</li>";}).join("");
+}
+function retryTask(id){
+ var t=robotQueue.filter(function(x){return x.id===id})[0];if(!t)return;
+ if(t.channel==="WhatsApp"&&qrSession.state!=="conectado"){toast("Reconecte o WhatsApp pelo QR code antes de reprocessar.");go("whatsapp");return}
+ t.status="aguardando";t.attempts++;var oldError=t.error;t.error="";
+ if(t.emailId){var e=emailQueue.filter(function(x){return x.id===t.emailId})[0];
+   if(e&&e.status==="erro"){e.status="aguardando";e.error=""}}
+ logRobot("Tarefa reprocessada: "+t.type+" para "+t.patient+(oldError?" (antes: "+oldError+")":"")+".",true,t.patient);
+ renderRobot();renderEmailQueue();toast("↺ Tarefa voltou para a fila: "+t.type+" — "+t.patient+".");}
+function recordPatientComm(patientName,text){
+ var p=patients.filter(function(x){return x.name===patientName})[0];
+ if(p)p.history.unshift(["17 dez 2026",text]);}
+function finishTask(t){
+ t.status="concluída";t.attempts++;
+ robotQueue=robotQueue.filter(function(x){return x.id!==t.id});
+ logRobot(t.type+" enviado por "+(t.channel==="WhatsApp"?"WhatsApp (QR code)":"e-mail")+" para "+t.patient+".",true,t.patient);
+ recordPatientComm(t.patient,(t.channel==="WhatsApp"?"💬 WhatsApp":"✉️ E-mail")+" — "+t.type.toLowerCase()+" enviado pelo robô (simulação).");
+ if(t.emailId){var e=emailQueue.filter(function(x){return x.id===t.emailId})[0];
+   if(e){e.status="entregue";e.error="";e.when="agora"}}
+ renderRobot();renderEmailQueue();renderPatients();}
+function runNextTask(){
+ if(robotPaused){toast("O robô está pausado. Retome para executar a fila.");return}
+ var t=robotQueue.filter(function(x){return x.status==="aguardando"||x.status==="bloqueada"})[0];
+ if(!t){toast("Fila vazia — nada para executar. 🎉");return}
+ if(t.channel==="WhatsApp"&&qrSession.state!=="conectado"){
+   t.status="bloqueada";t.error="WhatsApp desconectado — reconecte pelo QR code";
+   logRobot("Tarefa bloqueada ("+t.type+" para "+t.patient+"): WhatsApp desconectado.",false,t.patient);
+   renderRobot();toast("⚠️ WhatsApp desconectado: a tarefa ficou bloqueada na fila.");return}
+ t.status="processando";renderRobot();
+ setTimeout(function(){finishTask(t);toast("✓ Robô executou: "+t.type+" — "+t.patient+" ("+t.channel+").")},700);}
+function enqueueRobotTask(type,channel,patient,when,detail,emailId){
+ var t={id:nextTaskId++,type:type,channel:channel,patient:patient,when:when||"agora",status:"aguardando",attempts:0,detail:detail||"",emailId:emailId||null};
+ robotQueue.push(t);renderRobot();return t;}
+function fillTemplate(text,patientName){
+ var first=(patientName||"").split(" ")[0];
+ return String(text||"").replace(/\{nome\}/g,first).replace(/\{data\}/g,"sexta-feira, 18 de dezembro")
+  .replace(/\{hora\}/g,"10:00").replace(/\{servico\}/g,"Avaliação capilar")
+  .replace(/\{valor\}/g,"R$ 280").replace(/\{link\}/g,"clinica.exemplo/anamnese");}
+function templateById(id){return emailTemplates.filter(function(t){return t.id===id})[0]}
+function renderEmailTemplates(){
+ $("emailTemplates").innerHTML=emailTemplates.map(function(t){
+  var queued=emailQueue.filter(function(e){return e.template===t.id&&e.status==="aguardando"}).length;
+  var delivered=emailQueue.filter(function(e){return e.template===t.id&&e.status==="entregue"}).length;
+  return '<article class="card partner"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>✉️ '+esc(t.name)+"</h3>"+
+   (t.on?'<span class="pill green">Ligada</span>':'<span class="pill gray">Pausada</span>')+"</div>"+
+   '<p style="font-size:13.5px;color:var(--muted);line-height:1.55;flex:1">'+esc(t.when)+"<br><b>Assunto:</b> "+esc(t.subject)+"</p>"+
+   '<div class="auto-metrics"><span class="pill amber">'+queued+' na fila</span><span class="pill green">'+delivered+" entregues</span></div>"+
+   '<div class="actions"><button class="btn small ghost" onclick="editEmailTemplate(\''+t.id+'\')">Editar modelo</button>'+
+   '<button class="btn small '+(t.on?"ghost":"")+'" onclick="toggleEmailTemplate(\''+t.id+'\')">'+(t.on?"Pausar":"Ligar")+"</button></div></article>";}).join("");
+ var sel=$("emailTemplateSel"),current=sel.value;
+ sel.innerHTML=emailTemplates.map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+"</option>"}).join("");
+ if(current&&templateById(current))sel.value=current;
+ var psel=$("emailPatientSel"),pcurrent=psel.value;
+ psel.innerHTML=patients.map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+(p.consentEmail?"":" (sem consentimento)")+"</option>"}).join("");
+ if(pcurrent)psel.value=pcurrent;}
+function loadEmailEditor(){
+ var t=templateById($("emailTemplateSel").value)||emailTemplates[0];
+ $("emailTemplateSel").value=t.id;$("emailSubject").value=t.subject;$("emailBody").value=t.body;}
+function editEmailTemplate(id){$("emailTemplateSel").value=id;loadEmailEditor();
+ $("emailSubject").focus();window.scrollTo({top:$("emailEditor").offsetTop-20,behavior:"smooth"});}
+function toggleEmailTemplate(id){var t=templateById(id);t.on=!t.on;renderEmailTemplates();
+ toast(t.on?"✉️ Automação de e-mail “"+t.name+"” ligada.":"Automação de e-mail “"+t.name+"” pausada.")}
+function renderEmailQueue(){
+ $("emailQueue").innerHTML=emailQueue.length?emailQueue.map(function(e){
+  var t=templateById(e.template);
+  var action=e.status==="aguardando"?'<button class="btn small" onclick="sendEmailNow('+e.id+')">Simular envio</button>':
+   e.status==="erro"?'<button class="btn small ghost" onclick="retryEmail('+e.id+')">Reenviar</button>':"";
+  return '<div class="task-row"><span class="task-ico" aria-hidden="true">✉️</span><div class="grow" style="flex:1;min-width:0">'+
+   '<div class="name" style="font-size:14.5px">'+esc(t?t.name:e.template)+" — "+esc(e.patient)+'</div>'+
+   '<div class="meta">'+esc(e.email)+" · "+esc(e.when)+(e.error?"<br><b style=\"color:var(--red)\">"+esc(e.error)+"</b>":"")+"</div></div>"+
+   '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end">'+emailPill(e.status)+action+"</div></div>";}).join(""):
+  '<div class="empty">Nenhum e-mail na fila.</div>';}
+function enqueueEmail(templateId,patientName,email,when,consent){
+ var t=templateById(templateId);
+ var e={id:nextEmailId++,template:templateId,patient:patientName,email:email||"sem e-mail informado",when:when||"agora",
+  status:consent===false||!email?"erro":"aguardando",
+  error:consent===false?"Sem consentimento de e-mail":(!email?"E-mail não informado":"")};
+ emailQueue.unshift(e);
+ var task=enqueueRobotTask(t?t.name:"E-mail","E-mail",patientName,e.when,e.email,e.id);
+ if(e.status==="erro"){task.status="erro";task.error=e.error;task.attempts=1;
+  logRobot("E-mail não enviado para "+patientName+": "+e.error+".",false,patientName);renderRobot()}
+ renderEmailTemplates();renderEmailQueue();return e;}
+function enqueueEmailForPatient(templateId){
+ var p=patients.filter(function(x){return x.id===selPatient})[0];if(!p)return;
+ var e=enqueueEmail(templateId,p.name,p.email,"agora",p.consentEmail);
+ if(e.status==="erro")toast("⚠️ E-mail não entrou na fila de envio: "+e.error+".");
+ else toast("✉️ E-mail de "+templateById(templateId).name.toLowerCase()+" na fila do robô para "+p.name.split(" ")[0]+". Veja em Robô e e-mails.");}
+function enqueueDocWhatsApp(type){
+ var p=patients.filter(function(x){return x.id===selPatient})[0];if(!p)return;
+ if(!p.consentWa){toast("⚠️ "+p.name.split(" ")[0]+" não autorizou mensagens no WhatsApp.");return}
+ enqueueRobotTask("Envio de laudo/documentos","WhatsApp",p.name,"agora",type+" · pela sessão QR code");
+ toast("💬 "+type+" entrou na fila do robô para o WhatsApp de "+p.name.split(" ")[0]+".");}
+function sendEmailNow(id){
+ var e=emailQueue.filter(function(x){return x.id===id})[0];if(!e||e.status!=="aguardando")return;
+ if(robotPaused){toast("O robô está pausado. Retome em Robô e e-mails para enviar.");return}
+ e.status="enviando";renderEmailQueue();
+ setTimeout(function(){
+  var task=robotQueue.filter(function(t){return t.emailId===id})[0];
+  if(task)finishTask(task);
+  else{e.status="entregue";e.when="agora";
+   logRobot("E-mail entregue para "+e.patient+" ("+(templateById(e.template)||{}).name+").",true,e.patient);
+   recordPatientComm(e.patient,"✉️ E-mail — "+((templateById(e.template)||{}).name||"mensagem").toLowerCase()+" enviado pelo robô (simulação).");
+   renderRobot();renderEmailQueue();renderPatients();}
+  renderEmailTemplates();
+  toast("✓ E-mail entregue para "+e.patient+" e registrado no histórico dela (simulação).");},650);}
+function retryEmail(id){
+ var e=emailQueue.filter(function(x){return x.id===id})[0];if(!e)return;
+ var p=patients.filter(function(x){return x.name===e.patient})[0];
+ if(p&&!p.consentEmail){toast("⚠️ Ainda sem consentimento de e-mail de "+e.patient+". Corrija o cadastro antes de reenviar.");return}
+ e.status="aguardando";e.error="";e.when="agora";
+ var task=robotQueue.filter(function(t){return t.emailId===id})[0];
+ if(task){task.status="aguardando";task.error="";task.attempts++}
+ else enqueueRobotTask((templateById(e.template)||{}).name||"E-mail","E-mail",e.patient,"agora",e.email,e.id);
+ renderRobot();renderEmailQueue();renderEmailTemplates();toast("↺ E-mail de "+e.patient+" voltou para a fila.");}
+function enqueueAppointmentComms(name,email,service,date,time,consentWa,consentEmail){
+ if(consentWa==="sim"){
+  enqueueRobotTask("Confirmação ao agendar","WhatsApp",name,"agora",service+" · "+date+" "+time);
+  enqueueRobotTask("Lembrete de consulta","WhatsApp",name,"24h e 2h antes",service+" · pede confirmação");}
+ if(email)enqueueEmail("confirmacao",name,email,"agora",consentEmail==="sim");
+ else if(consentEmail==="sim")enqueueEmail("confirmacao",name,"","agora",true);}
+function commHistoryHtml(p){
+ var items=[];
+ emailQueue.filter(function(e){return e.patient===p.name}).forEach(function(e){
+  items.push({when:e.when,text:"✉️ E-mail — "+((templateById(e.template)||{}).name||e.template)+": "+(e.status==="entregue"?"entregue":e.status==="erro"?"erro ("+(e.error||"falha")+")":"aguardando na fila do robô")});});
+ robotHistory.filter(function(h){return h.patient===p.name}).forEach(function(h){
+  items.push({when:h.when,text:(h.ok?"🤖 ":"⚠️ ")+h.text});});
+ if(!items.length)return "";
+ return '<h3 class="sec-title" style="font-size:15.5px;margin-top:22px">Comunicações do robô</h3>'+
+  '<p class="sec-sub">WhatsApp por QR code e e-mails registrados automaticamente nesta ficha.</p>'+
+  '<ul class="timeline">'+items.slice(0,6).map(function(i){
+   return '<li><span class="when">'+esc(i.when)+"</span><br>"+esc(i.text)+"</li>"}).join("")+"</ul>";}
+function saveAutoMsg(id){
+ var a=automations.filter(function(x){return x.id===id})[0];
+ a.msg=$("autoMsgEdit").value.trim()||a.msg;closeModal();
+ toast("✓ Texto da automação “"+a.name+"” salvo (simulação).");}
+$("runNextBtn").onclick=runNextTask;
+$("pauseRobotBtn").onclick=function(){robotPaused=!robotPaused;renderRobot();
+ toast(robotPaused?"⏸ Robô pausado. Nada sai até você retomar.":"▶ Robô retomado. A fila voltou a andar.")};
+$("retryErrorsBtn").onclick=function(){
+ var errs=robotQueue.filter(function(t){return t.status==="erro"||t.status==="bloqueada"});
+ if(!errs.length){toast("Nenhum erro para reprocessar. 🎉");return}
+ if(qrSession.state!=="conectado"&&errs.some(function(t){return t.channel==="WhatsApp"})){
+  toast("Reconecte o WhatsApp pelo QR code para reprocessar as tarefas dele.");go("whatsapp");return}
+ errs.slice().forEach(function(t){retryTask(t.id)});};
+$("emailTemplateSel").addEventListener("change",loadEmailEditor);
+$("emailEditor").addEventListener("submit",function(ev){
+ ev.preventDefault();var t=templateById($("emailTemplateSel").value);
+ t.subject=$("emailSubject").value.trim()||t.subject;t.body=$("emailBody").value.trim()||t.body;
+ renderEmailTemplates();toast("✓ Modelo de e-mail “"+t.name+"” salvo (simulação).");});
+$("previewEmailBtn").onclick=function(){
+ var t=templateById($("emailTemplateSel").value);
+ var p=patients.filter(function(x){return x.id===parseInt($("emailPatientSel").value)})[0]||patients[0];
+ openModal("Prévia do e-mail — "+t.name,"Para "+p.name+" <"+(p.email||"sem e-mail")+"> · simulação",
+  '<div class="email-preview"><b>Assunto:</b> '+esc(fillTemplate($("emailSubject").value,p.name))+"\n\n"+
+  esc(fillTemplate($("emailBody").value,p.name))+"</div>","Entendi");};
+$("enqueueEmailBtn").onclick=function(){
+ var t=templateById($("emailTemplateSel").value);
+ t.subject=$("emailSubject").value.trim()||t.subject;t.body=$("emailBody").value.trim()||t.body;
+ var p=patients.filter(function(x){return x.id===parseInt($("emailPatientSel").value)})[0];
+ if(!p)return;
+ var e=enqueueEmail(t.id,p.name,p.email,"agora",p.consentEmail);
+ toast(e.status==="erro"?"⚠️ Não entrou para envio: "+e.error+".":"✉️ E-mail na fila do robô para "+p.name.split(" ")[0]+".");};
+renderQrSession();renderRobot();renderEmailTemplates();loadEmailEditor();renderEmailQueue();
+
+
+/* ---------- inicialização dos módulos novos ---------- */
+renderAgenda();
+renderPatients();
+renderHomeExtras();
+renderOnline();
+renderFinanceExtras();
+renderAutomations();
+renderTreatments();
+fillComandaItems();
+renderProducts();
+renderTeam();
+
+</script>
+</body>
+</html>
