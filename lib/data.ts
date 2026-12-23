@@ -68,10 +68,10 @@ export const services = [
 ];
 
 export const stats = [
-  { value: 200, suffix: "+", label: "Projetos Entregues" },
-  { value: 99.9, suffix: "%", label: "Disponibilidade" },
-  { value: 80, suffix: "%", label: "Redução de Tempo" },
-  { value: 24, suffix: "/7", label: "IA Operando" },
+  { value: "Agenda clínica", suffix: "", label: "Confirmação e lembretes" },
+  { value: "PDV + Delivery", suffix: "", label: "Pedidos e status no WhatsApp" },
+  { value: "Cornerstone", suffix: "", label: "Sistema em operação" },
+  { value: "Prova real", suffix: "", label: "Sem números inventados" },
 ];
 
 export const journey = [
