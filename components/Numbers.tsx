@@ -47,7 +47,7 @@ export default function Numbers() {
             className="text-center"
           >
             <div className="font-display text-4xl font-semibold text-ink sm:text-5xl">
-              <Counter value={s.value} suffix={s.suffix} />
+              {s.value}
             </div>
             <div className="mt-2 font-mono text-[11px] uppercase tracking-[0.15em] text-muted">
               {s.label}
@@ -55,6 +55,6 @@ export default function Numbers() {
           </motion.div>
         ))}
       </div>
-    </section>
+    <p className="mt-10 text-center text-sm text-muted">Oferta: Site a partir de R$ 300 · PDV ou Agenda R$ 149/mês · Sistema completo R$ 999,90</p></section>
   );
 }
