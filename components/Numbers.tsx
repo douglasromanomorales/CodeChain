@@ -8,7 +8,7 @@ function formatValue(value: number, v: number) {
   return Number.isInteger(value) ? Math.round(v).toString() : v.toFixed(1).replace(".", ",");
 }
 
-function Counter({ value, suffix }: { value: number; suffix: string }) {
+export function Counter({ value, suffix }: { value: number; suffix: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-80px" });
   const [display, setDisplay] = useState(() => formatValue(value, value));
