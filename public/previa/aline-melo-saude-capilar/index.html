@@ -43,6 +43,19 @@ footer{background:#172113;color:#dfe5d7;padding:44px 0 110px}.foot{display:flex;
 :focus-visible{outline:3px solid var(--gold);outline-offset:3px}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:900px){.links{display:none}.hero-grid,.section-head,.booking-grid{grid-template-columns:1fr}.arch{min-height:460px}.concerns,.services,.plans{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr}section{padding:64px 0}.hero-grid{padding:58px 0 68px}}
 @media(max-width:560px){.concerns,.services,.plans{grid-template-columns:1fr}.brand span{display:none}.nav .btn{padding:11px 15px}h1{font-size:50px}.lead{font-size:18px}.arch{min-height:430px}.form{padding:24px}.float{left:16px;right:16px}}
+
+.hero:after{content:"";position:absolute;inset:-20% auto auto -8%;width:520px;height:520px;background:radial-gradient(circle,rgba(198,161,91,.34),transparent 66%);filter:blur(12px);animation:glow 7s ease-in-out infinite alternate}
+@keyframes glow{to{transform:translate(90px,55px) scale(1.16)}}
+.hero h1{animation:rise .9s ease both}.lead{animation:rise .9s .12s ease both}.actions{animation:rise .9s .24s ease both}.arch{animation:floaty 6s ease-in-out infinite}
+@keyframes rise{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}@keyframes floaty{50%{transform:translateY(-12px)}}
+.root{animation:sway 5s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(4deg)}to{transform:rotate(12deg)}}
+.proof{position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(255,255,255,.18);border-top:1px solid rgba(255,255,255,.18)}
+.proof div{background:rgba(23,33,19,.72);padding:22px 28px}.proof strong{display:block;font-family:Georgia,serif;font-size:32px;color:#e5d3a8}.proof span{color:#edf0e6;font-size:14px}
+.marquee{overflow:hidden;background:var(--gold);color:#231a0c;font-weight:850;letter-spacing:.12em;text-transform:uppercase;padding:14px 0}.marquee-track{display:flex;gap:42px;width:max-content;animation:marquee 24s linear infinite}.marquee span{white-space:nowrap}@keyframes marquee{to{transform:translateX(-50%)}}
+.service,.concern,.plan,.step{transition:transform .35s ease,box-shadow .35s ease}.service:hover,.concern:hover,.plan:hover,.step:hover{transform:translateY(-8px);box-shadow:0 24px 48px rgba(38,53,31,.16)}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}.reveal.visible{opacity:1;transform:none}
+@media(max-width:700px){.proof{grid-template-columns:1fr}.proof div{padding:16px 22px}}
+@media(prefers-reduced-motion:reduce){.hero:after,.hero h1,.lead,.actions,.arch,.root,.marquee-track{animation:none}.reveal{opacity:1;transform:none;transition:none}}
 </style>
 </head>
 <body>
@@ -61,7 +74,10 @@ footer{background:#172113;color:#dfe5d7;padding:44px 0 110px}.foot{display:flex;
 <div class="actions"><a class="btn gold" href="#agendar">Quero agendar</a><a class="btn ghost" href="#servicos">Ver cuidados e valores</a></div>
 </div>
 <div class="arch" role="img" aria-label="Ilustração abstrata de raiz e fios em arco verde e dourado"><div class="root"></div><div class="arch-card"><strong>Método Raiz</strong><p>Avaliação, protocolo personalizado e acompanhamento da evolução.</p></div></div>
-</div></section>
+</div>
+<div class="proof wrap" aria-label="Presença pública da clínica"><div><strong>4.625</strong><span>seguidores no Instagram</span></div><div><strong>358</strong><span>publicações de cuidado e educação capilar</span></div><div><strong>Boqueirão</strong><span>atendimento com hora marcada em Praia Grande</span></div></div>
+</section>
+<div class="marquee" aria-hidden="true"><div class="marquee-track"><span>Saúde capilar integrativa</span><span>Método Raiz</span><span>Head Spa</span><span>Tricoscopia</span><span>Bem-estar</span><span>Saúde capilar integrativa</span><span>Método Raiz</span><span>Head Spa</span><span>Tricoscopia</span><span>Bem-estar</span></div></div>
 
 <section id="cuidados"><div class="wrap">
 <div class="section-head"><h2>Quando o cabelo pede <em>atenção</em></h2><p>Queda, coceira, oleosidade e fios fragilizados podem ter causas diferentes. O primeiro passo é olhar de perto, sem receita pronta.</p></div>
@@ -144,6 +160,8 @@ services.forEach((s,i)=>{
 });
 const planGrid=document.getElementById('planGrid');
 plans.forEach(p=>{const el=document.createElement('article');el.className='plan';el.innerHTML=`<h3>${p.name}</h3><div class="price">${money(p.price)}<small>/mês</small></div><p>${p.desc}</p>`;planGrid.appendChild(el)});
+const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('visible')}),{threshold:.12});
+document.querySelectorAll('section,.service,.concern,.plan,.step').forEach(el=>{el.classList.add('reveal');observer.observe(el)});
 document.getElementById('bookingForm').addEventListener('submit',e=>{
  e.preventDefault();
  const s=services[Number(select.value)];
