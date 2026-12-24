@@ -8,11 +8,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#22301f">
 <meta property="og:title" content="Aline Melo | Saúde Capilar e Bem-Estar">
-<meta property="og:description" content="Cuidado que começa na raiz. Terapia capilar, tricoscopia e head spa em Praia Grande.">
+<meta property="og:description" content="Queda, coceira ou caspa? Cuidado que começa na raiz. Avaliação capilar, Método Raiz e head spa em Praia Grande.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar">
 <meta property="og:image" content="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image">
-<meta property="og:image:alt" content="Aline Melo, terapeuta capilar em Praia Grande">
+<meta property="og:image:alt" content="Retrato de Aline Melo, terapeuta capilar em Praia Grande">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="720">
 <meta property="og:image:height" content="943">
@@ -252,6 +252,41 @@ footer a,.info-bloco a{min-height:48px}
   .sticky-cta{min-height:48px}
   .foto-arco img{aspect-ratio:4/3}
 }
+
+/* P0/P1 Claude: menu na linha do logo, avaliação em destaque, serviços agrupados */
+.header-in{position:relative}
+.menu-mobile{margin-left:auto}
+.servico-destaque{background:var(--verde);color:var(--creme);border:1px solid var(--verde);border-radius:18px;padding:26px 28px;margin:18px 0 8px;box-shadow:0 18px 42px rgba(34,48,31,.18)}
+.servico-destaque h3{font-size:1.7rem}
+.servico-destaque p{color:#e8e0cd}
+.servico-destaque .preco{color:#f6d9a8;font-size:1.7rem}
+.servico-destaque .preco small{color:#e8e0cd}
+.servico-destaque .servico-link{color:#f6d9a8;border-color:#f6d9a8}
+.selo-destaque{display:inline-flex;align-items:center;min-height:28px;background:var(--dourado);color:#fff8ec;border-radius:999px;padding:3px 12px;font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}
+.grupo-servicos{margin-top:34px}
+.grupo-servicos>h3{font-size:1.05rem;font-family:var(--sans);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--dourado);padding-bottom:10px;border-bottom:2px solid var(--dourado)}
+.grupo-servicos .servicos{margin-top:0;border-top:0}
+@media (min-width:901px){
+  .grupo-servicos .servicos{display:grid;grid-template-columns:1fr 1fr;column-gap:44px}
+  .grupo-servicos .servico{grid-template-columns:1fr auto;gap:5px 18px}
+  .grupo-servicos .servico-destaque{grid-column:1/-1;grid-template-columns:1fr auto}
+}
+@media (max-width:900px){
+  .header-in{gap:10px;padding:8px 0;flex-wrap:nowrap}
+  .menu-mobile{display:block;background:transparent;border-top:0;position:static}
+  .menu-mobile summary.wrap{width:auto;margin:0;min-height:48px;padding:0 4px;gap:6px;font-size:.9rem}
+  .menu-mobile nav.wrap{position:absolute;left:0;right:0;top:100%;width:100%;background:var(--verde);padding:4px 4% 14px;border-top:1px solid rgba(217,164,92,.25);box-shadow:0 24px 40px rgba(0,0,0,.28);z-index:55}
+  .logo b{font-size:1rem}
+  .logo .sub{font-size:.48rem;letter-spacing:.14em}
+  .logo svg{width:27px;height:31px}
+  .btn-sm{padding:9px 14px;font-size:.82rem}
+  .servico-destaque{padding:22px 20px}
+  .servico-destaque .preco{text-align:left}
+}
+@media (max-width:420px){
+  .logo .sub{display:none}
+  .menu-mobile summary.wrap{font-size:.86rem}
+}
 </style>
 </head>
 <body>
@@ -265,9 +300,9 @@ footer a,.info-bloco a{min-height:48px}
     <nav aria-label="Seções">
       <a href="#sinais">Sinais</a><a href="#metodo">Avaliação</a><a href="#cuidados">Serviços</a><a href="#aline">Aline</a><a href="#onde-fica">Onde fica</a>
     </nav>
+    <details class="menu-mobile"><summary class="wrap">Menu</summary><nav class="wrap" aria-label="Seções no celular"><a href="#sinais">Sinais</a><a href="#metodo">Avaliação</a><a href="#cuidados">Serviços</a><a href="#aline">Aline</a><a href="#onde-fica">Onde fica</a></nav></details>
     <a class="btn btn-sm" href="#agendar" data-cta="header-agendar">Agendar</a>
   </div>
-  <details class="menu-mobile"><summary class="wrap">Menu</summary><nav class="wrap" aria-label="Seções no celular"><a href="#sinais">Sinais</a><a href="#metodo">Avaliação</a><a href="#cuidados">Serviços</a><a href="#aline">Aline</a><a href="#onde-fica">Onde fica</a></nav></details>
 </header>
 <main id="topo">
   <div class="hero">
@@ -300,7 +335,7 @@ footer a,.info-bloco a{min-height:48px}
         <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%2C%20notei%20sinais%20no%20meu%20couro%20cabeludo%20e%20quero%20agendar%20uma%20avalia%C3%A7%C3%A3o." target="_blank" rel="noopener">Agendar avaliação pelo WhatsApp</a></div>
       </div>
       <figure class="foto-arco reveal">
-        <img src="/previa-assets/aline-melo/tricoscopia" alt="Tricoscopia, imagem ampliada do couro cabeludo" width="720" height="894" loading="lazy">
+        <img src="/previa-assets/aline-melo/tricoscopia" alt="Mão segurando aparelho de tricoscopia sobre o couro cabeludo durante a avaliação capilar" width="720" height="894" loading="lazy">
       </figure>
     </div>
   </section>
@@ -328,26 +363,30 @@ footer a,.info-bloco a{min-height:48px}
       <h2>Cuidado com <em>acolhimento e critério</em></h2>
       <p class="lead">Valores do catálogo da clínica. Cada cuidado começa pela avaliação, e frequência, validade e condições são combinados por escrito antes de começar, sem surpresa.</p>
       <details class="acordeao" data-acordeao><summary>Ver serviços e valores</summary>
-      <div class="servicos reveal">
-        <div class="servico"><h3>Avaliação capilar com tricoscopia</h3><span class="preco">R$ 97,50<small>primeiro passo</small></span><p>Conversa sobre sua queixa e rotina, imagem ampliada do couro cabeludo e dos fios e plano de cuidado personalizado ao final.</p><p><a class="servico-link" data-cta="servico-avalia-o-capilar-com-tricoscopia" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20a%20avalia%C3%A7%C3%A3o%20capilar%20com%20tricoscopia." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
+      <div class="grupo-servicos"><h3>Saúde capilar</h3><div class="servicos reveal">
+        <div class="servico servico-destaque"><div><span class="selo-destaque">Comece por aqui</span><h3>Avaliação capilar com tricoscopia</h3></div><span class="preco">R$ 97,50<small>primeiro passo</small></span><p>Conversa sobre sua queixa e rotina, imagem ampliada do couro cabeludo e dos fios e plano de cuidado personalizado ao final.</p><p><a class="servico-link" data-cta="servico-avalia-o-capilar-com-tricoscopia" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20a%20avalia%C3%A7%C3%A3o%20capilar%20com%20tricoscopia." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Terapia capilar personalizada</h3><span class="preco">R$ 280<small>sessão avulsa</small></span><p>Cuidados para couro cabeludo e fios conforme a avaliação, incluindo apoio pré e pós transplante quando indicado pela equipe médica. Pacotes: 6 sessões por R$ 1.440 ou 12 sessões por R$ 2.280.</p><p><a class="servico-link" data-cta="servico-terapia-capilar-personalizada" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20saber%20sobre%20a%20terapia%20capilar%20personalizada." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
+        </div></div>
+      <div class="grupo-servicos"><h3>Head Spa</h3><div class="servicos reveal">
         <div class="servico"><h3>Head Spa Essencial · 60 min</h3><span class="preco">R$ 200</span><p>Lavatório, esfoliação e massagem do couro cabeludo. Um ritual de relaxamento e cuidado.</p><p><a class="servico-link" data-cta="servico-head-spa-essencial-60-min" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20o%20Head%20Spa%20Essencial%20de%2060%20minutos." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Head Spa Relax · 90 min</h3><span class="preco">R$ 250</span><p>Essencial com massagem cervical e aromaterapia, para desacelerar de verdade.</p><p><a class="servico-link" data-cta="servico-head-spa-relax-90-min" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20o%20Head%20Spa%20Relax%20de%2090%20minutos." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Head Spa Completo · 110 min</h3><span class="preco">R$ 300</span><p>Relax com massagem facial relaxante. A experiência mais completa da clínica.</p><p><a class="servico-link" data-cta="servico-head-spa-completo-110-min" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20o%20Head%20Spa%20Completo%20de%20110%20minutos." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
+        </div></div>
+      <div class="grupo-servicos"><h3>Rosto, sobrancelhas e complementos</h3><div class="servicos reveal">
         <div class="servico"><h3>Microagulhamento capilar</h3><span class="preco">R$ 260<small>sessão avulsa</small></span><p>Conforme indicação na avaliação. Protocolo de 4 sessões por R$ 899.</p><p><a class="servico-link" data-cta="servico-microagulhamento-capilar" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20saber%20sobre%20o%20microagulhamento%20capilar." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Revitalização facial</h3><span class="preco">R$ 49,90</span><p>Cuidado facial que complementa a saúde, o bem-estar e a autoestima.</p><p><a class="servico-link" data-cta="servico-revitaliza-o-facial" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20agendar%20a%20revitaliza%C3%A7%C3%A3o%20facial." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Rejuvenescimento facial</h3><span class="preco">R$ 169<small>sessão avulsa</small></span><p>Cuidados faciais que complementam a saúde, o bem-estar e a autoestima. Protocolo de 10 sessões por R$ 1.397.</p><p><a class="servico-link" data-cta="servico-rejuvenescimento-facial" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20saber%20sobre%20o%20rejuvenescimento%20facial." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
         <div class="servico"><h3>Crescimento de sobrancelhas</h3><span class="preco">R$ 150<small>sessão avulsa</small></span><p>Pacotes de 10, 14 ou 18 sessões, com valores combinados por escrito antes de começar.</p><p><a class="servico-link" data-cta="servico-crescimento-de-sobrancelhas" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20saber%20sobre%20o%20cuidado%20para%20sobrancelhas." target="_blank" rel="noopener">Agendar este cuidado</a></p></div>
-      </div>
+      </div></div>
       <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20quero%20saber%20qual%20cuidado%20%C3%A9%20indicado%20para%20mim." target="_blank" rel="noopener">Perguntar qual cuidado é para mim</a></div>
-      <p class="nota">Não sabe por onde começar? A avaliação capilar é a porta de entrada: é nela que seus sinais são observados de perto e o cuidado mais adequado é indicado para o seu caso. Valores informados pelo WhatsApp, condições combinadas por escrito.</p>
+      <p class="nota">Não sabe por onde começar? A avaliação capilar é a porta de entrada: é nela que seus sinais são observados de perto e o cuidado mais adequado é indicado para o seu caso. Condições combinadas por escrito.</p>
       </details>
     </div>
   </section>
   <section class="clube" id="clube">
     <div class="wrap duo">
       <figure class="foto-arco reveal">
-        <img src="/previa-assets/aline-melo/head-spa" alt="Head spa no lavatório da clínica Aline Melo" width="900" height="1216" loading="lazy">
+        <img src="/previa-assets/aline-melo/head-spa" alt="Cliente de roupão e toalha nos olhos reclinada no lavatório de head spa da clínica Aline Melo" width="900" height="1216" loading="lazy">
       </figure>
       <div class="reveal">
         <p class="eyebrow">Clube de Autocuidado</p>
@@ -382,7 +421,7 @@ footer a,.info-bloco a{min-height:48px}
     <div class="wrap">
       <p class="eyebrow">Quem cuida de você</p>
       <h2>Aline Melo, <em>terapeuta capilar</em></h2>
-      <p class="lead">Atuação em saúde capilar integrativa, terapia capilar e head spa, com acolhimento e bem-estar no cuidado do couro cabeludo e dos fios. Formação, registro e demais credenciais podem ser confirmados diretamente com a clínica.</p>
+      <p class="lead">Atuação em saúde capilar integrativa, terapia capilar e head spa, com acolhimento e bem-estar no cuidado do couro cabeludo e dos fios.</p>
       <div class="credenciais reveal">
         <div class="credencial"><h3>Saúde capilar integrativa</h3><p>Olhar para couro cabeludo, fios, rotina e bem-estar em conjunto, sem promessa milagrosa.</p></div>
         <div class="credencial"><h3>Método Raiz</h3><p>Escuta, histórico, tricoscopia, plano de cuidado e acompanhamento em seis passos.</p></div>
