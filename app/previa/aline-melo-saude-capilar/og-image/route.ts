@@ -243,10 +243,13 @@ const IMAGE_BASE64 = [
 ].join("");
 
 export function GET() {
-  return new Response(Buffer.from(IMAGE_BASE64, "base64"), {
+  const body = Buffer.from(IMAGE_BASE64, "base64");
+  return new Response(body, {
     headers: {
       "Content-Type": "image/jpeg",
-      "Cache-Control": "public, max-age=86400",
+      "Content-Length": String(body.length),
+      "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
