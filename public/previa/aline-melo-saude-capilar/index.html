@@ -97,7 +97,7 @@ nav a:hover{color:var(--dourado-2)}
 .servico{display:grid;grid-template-columns:1fr auto;gap:5px 32px;padding:20px 4px;border-bottom:1px solid var(--linha);align-items:baseline}
 .servico h3{font-size:1.45rem}
 .servico p{color:var(--texto-2);max-width:62ch;font-size:.99rem;grid-column:1}
-.servico .tag{font-size:.8rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dourado);white-space:nowrap}
+.servico .preco{font-family:var(--serif);font-size:1.35rem;font-weight:600;color:var(--verde);white-space:nowrap;text-align:right}.servico .preco small{display:block;font-family:var(--sans);font-size:.78rem;font-weight:500;color:var(--texto-2)}.plano .preco-plano{font-family:var(--serif);font-size:1.5rem;font-weight:600;margin:6px 0 2px}.plano .preco-plano small{font-family:var(--sans);font-size:.82rem;font-weight:500;color:var(--texto-2)}.plano.destaque .preco-plano small{color:#d8cdb2}.servico .tag{font-size:.8rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dourado);white-space:nowrap}
 .cuidados .nota{max-width:70ch}
 .clube{background:var(--creme-2)}
 .planos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:30px}
@@ -262,14 +262,17 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
     <div class="wrap">
       <p class="eyebrow">Cuidados da clínica</p>
       <h2>Cuidado com <em>acolhimento e critério</em></h2>
-      <p class="lead">Cada cuidado começa pela avaliação. Frequência, validade e valores são combinados por escrito antes de começar, sem surpresa.</p>
+      <p class="lead">Valores do catálogo da clínica. Cada cuidado começa pela avaliação, e frequência, validade e condições são combinados por escrito antes de começar, sem surpresa.</p>
       <div class="servicos reveal">
         <div class="servico"><h3>Consulta capilar com tricoscopia</h3><span class="tag">Primeiro passo</span><p>Conversa sobre sua queixa e rotina, exame de imagem do couro cabeludo e dos fios e plano de cuidado personalizado ao final.</p></div>
-        <div class="servico"><h3>Terapia capilar personalizada</h3><span class="tag">Cuidado individual</span><p>Cuidados para couro cabeludo e fios conforme a avaliação, incluindo apoio pré e pós transplante quando indicado pela equipe médica.</p></div>
-        <div class="servico"><h3>Head Spa Essencial</h3><span class="tag">60 min</span><p>Lavatório, esfoliação e massagem do couro cabeludo. Um ritual de relaxamento e cuidado.</p></div>
-        <div class="servico"><h3>Head Spa Relax</h3><span class="tag">90 min</span><p>Essencial com massagem cervical e aromaterapia, para desacelerar de verdade.</p></div>
-        <div class="servico"><h3>Head Spa Completo</h3><span class="tag">110 min</span><p>Relax com massagem facial relaxante. A experiência mais completa da clínica.</p></div>
-        <div class="servico"><h3>Rejuvenescimento facial</h3><span class="tag">Bem-estar</span><p>Cuidados faciais que complementam a saúde, o bem-estar e a autoestima.</p></div>
+        <div class="servico"><h3>Terapia capilar personalizada</h3><span class="preco">R$ 280<small>sessão avulsa</small></span><p>Cuidados para couro cabeludo e fios conforme a avaliação, incluindo apoio pré e pós transplante quando indicado pela equipe médica. Pacotes: 6 sessões por R$ 1.440 ou 12 sessões por R$ 2.280.</p></div>
+        <div class="servico"><h3>Head Spa Essencial · 60 min</h3><span class="preco">R$ 200</span><p>Lavatório, esfoliação e massagem do couro cabeludo. Um ritual de relaxamento e cuidado.</p></div>
+        <div class="servico"><h3>Head Spa Relax · 90 min</h3><span class="preco">R$ 250</span><p>Essencial com massagem cervical e aromaterapia, para desacelerar de verdade.</p></div>
+        <div class="servico"><h3>Head Spa Completo · 110 min</h3><span class="preco">R$ 300</span><p>Relax com massagem facial relaxante. A experiência mais completa da clínica.</p></div>
+        <div class="servico"><h3>Microagulhamento capilar</h3><span class="preco">R$ 260<small>sessão avulsa</small></span><p>Conforme indicação na avaliação. Protocolo de 4 sessões por R$ 899.</p></div>
+        <div class="servico"><h3>Revitalização facial</h3><span class="preco">R$ 49,90</span><p>Cuidado facial que complementa a saúde, o bem-estar e a autoestima.</p></div>
+        <div class="servico"><h3>Rejuvenescimento facial</h3><span class="preco">R$ 169<small>sessão avulsa</small></span><p>Cuidados faciais que complementam a saúde, o bem-estar e a autoestima. Protocolo de 10 sessões por R$ 1.397.</p></div>
+        <div class="servico"><h3>Crescimento de sobrancelhas</h3><span class="preco">R$ 150<small>sessão avulsa</small></span><p>Pacotes de 10, 14 ou 18 sessões, com valores combinados por escrito antes de começar.</p></div>
       </div>
       <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20quero%20saber%20qual%20cuidado%20%C3%A9%20indicado%20para%20mim." target="_blank" rel="noopener">Perguntar qual cuidado é para mim</a></div>
       <p class="nota">Não sabe por onde começar? A consulta capilar é a porta de entrada: é nela que seus sinais são observados de perto e o cuidado mais adequado é indicado para o seu caso.</p>
@@ -285,10 +288,10 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
         <h2>Cuide de você <em>todo mês</em></h2>
         <p class="lead">Planos mensais de head spa, terapia capilar e bem-estar, para manter constância e prioridade na agenda.</p>
         <div class="planos">
-          <div class="plano"><h3>Essencial</h3><p>1 head spa por mês</p></div>
-          <div class="plano"><h3>Plus</h3><p>2 experiências por mês</p></div>
-          <div class="plano"><h3>Revitalize</h3><p>2 head spa + 1 revitalização</p></div>
-          <div class="plano destaque"><h3>Premium</h3><p>Terapia capilar + head spa + wellness</p></div>
+          <div class="plano"><h3>Essencial</h3><p class="preco-plano">R$ 200<small>/mês</small></p><p>1 head spa por mês, prioridade na agenda e desconto em produtos</p></div>
+          <div class="plano"><h3>Plus</h3><p class="preco-plano">R$ 300<small>/mês</small></p><p>2 experiências por mês, prioridade na agenda e desconto em produtos</p></div>
+          <div class="plano"><h3>Revitalize</h3><p class="preco-plano">R$ 380<small>/mês</small></p><p>2 head spa + 1 revitalização por mês</p></div>
+          <div class="plano destaque"><h3>Premium</h3><p class="preco-plano">R$ 400<small>/mês</small></p><p>Terapia capilar + head spa + wellness, prioridade na agenda e sessão de aniversário</p></div>
         </div>
         <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20quero%20conhecer%20os%20planos%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Conhecer os planos do Clube</a></div>
       </div>
@@ -298,7 +301,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
     <div class="wrap reveal">
       <p class="eyebrow" style="color:#f0c98a">Dia da Noiva</p>
       <h2>Bridal Wellness <em>Experience</em></h2>
-      <p class="lead">Preparação, relaxamento e autocuidado para esse momento especial, com a mãe da noiva também.</p>
+      <p class="lead">Preparação, relaxamento e autocuidado para esse momento especial. Pacote da noiva R$ 3.800 e mãe da noiva R$ 700, com detalhes combinados por escrito.</p>
       <div class="bridal-etapas">
         <div><b>01</b><h3>Preparação</h3><p>Avaliação capilar e protocolo para chegar com cabelo e couro cabeludo saudáveis.</p></div>
         <div><b>02</b><h3>Relaxamento</h3><p>Head spa no dia, para desacelerar antes da cerimônia.</p></div>
@@ -333,7 +336,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
       <details><summary>Preciso passar pela avaliação antes de qualquer cuidado?</summary><p>A consulta capilar com tricoscopia é a porta de entrada recomendada. É nela que couro cabeludo e fios são observados de perto para indicar o cuidado mais adequado ao seu caso. Para head spa, fale com a clínica pelo WhatsApp para confirmar a melhor opção.</p></details>
       <details><summary>A avaliação substitui uma consulta médica?</summary><p>Não. A avaliação capilar orienta os cuidados na clínica e não substitui avaliação médica. Se forem percebidos sinais que peçam esse acompanhamento, a clínica orienta você a procurar um médico.</p></details>
       <details><summary>Onde fica a clínica e qual é o horário?</summary><p>Av. Presidente Costa e Silva, 1012, sala 109, Boqueirão, Praia Grande, SP. Atendimento de segunda a sexta, das 9h às 18h, com horário agendado.</p></details>
-      <details><summary>Como funcionam valores e plano de cuidado?</summary><p>Frequência, validade e valores são combinados por escrito antes de começar, sem surpresa. Consulte a clínica pelo WhatsApp para valores atualizados do cuidado que você procura.</p></details>
+      <details><summary>Como funcionam valores e plano de cuidado?</summary><p>Os valores dos cuidados e do Clube estão nesta página. Frequência, validade e condições são combinados por escrito antes de começar, sem surpresa. O valor da consulta capilar é informado pela clínica no agendamento pelo WhatsApp.</p></details>
       <details><summary>Posso remarcar meu horário?</summary><p>Sim. Alterações devem ser pedidas com 24 horas de antecedência pelo WhatsApp oficial da clínica, (13) 99174-5252.</p></details>
       <details><summary>Onde vejo bastidores e novidades da clínica?</summary><p>No Instagram <a href="https://www.instagram.com/alinemelosaudecapilar" target="_blank" rel="noopener">@alinemelosaudecapilar</a>, com conteúdos sobre saúde capilar, head spa e Clube de Autocuidado.</p></details>
       <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20fiquei%20com%20uma%20d%C3%BAvida%20antes%20de%20agendar." target="_blank" rel="noopener">Tirar dúvida no WhatsApp</a></div>
