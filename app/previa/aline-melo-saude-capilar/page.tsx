@@ -9,11 +9,24 @@ export const metadata: Metadata = {
 
 export default function AlineMeloSaudeCapilarPreviewPage() {
   return (
-    <main style={{ height: "100dvh", margin: 0, padding: 0 }}>
+    <main
+      style={{
+        backgroundColor: "#22301f",
+        height: "100dvh",
+        margin: 0,
+        padding: 0,
+      }}
+    >
       <iframe
         src="/previa/aline-melo-saude-capilar/index.html"
         title="Aline Melo Saúde Capilar e Bem-Estar"
-        style={{ border: 0, display: "block", height: "100%", width: "100%" }}
+        style={{
+          backgroundColor: "#22301f",
+          border: 0,
+          display: "block",
+          height: "100%",
+          width: "100%",
+        }}
       />
     </main>
   );
