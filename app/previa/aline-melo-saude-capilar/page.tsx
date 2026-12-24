@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     url: "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar",
     images: [
       {
-        url: "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/aline.jpg",
+        url: "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image",
         alt: "Aline Melo, terapeuta capilar em Praia Grande",
       },
     ],
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     description:
       "Queda, coceira ou caspa? Avaliação capilar, Método Raiz e head spa no Boqueirão, Praia Grande.",
     images: [
-      "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/aline.jpg",
+      "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image",
     ],
   },
 };
