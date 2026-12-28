@@ -1,0 +1,379 @@
+--- a/app.py
++++ b/app.py
+@@ -86,6 +86,9 @@
+     patient_id INTEGER NOT NULL REFERENCES patients(id),
+     service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,
+     professional_id INTEGER REFERENCES professionals(id) ON DELETE SET NULL,
++    patient_package_id INTEGER REFERENCES patient_packages(id) ON DELETE SET NULL,
++    session_number INTEGER,
++    session_counted INTEGER NOT NULL DEFAULT 0,
+     starts_at TEXT NOT NULL,
+     ends_at TEXT,
+     status TEXT NOT NULL DEFAULT 'agendado'
+@@ -493,6 +496,13 @@
+         ucols = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+         if "permissions_json" not in ucols:
+             conn.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '{}'")
++        acols = {row[1] for row in conn.execute("PRAGMA table_info(appointments)")}
++        for col, ddl in (("patient_package_id", "INTEGER REFERENCES patient_packages(id) ON DELETE SET NULL"),
++                         ("session_number", "INTEGER"),
++                         ("session_counted", "INTEGER NOT NULL DEFAULT 0")):
++            if col not in acols:
++                conn.execute(f"ALTER TABLE appointments ADD COLUMN {col} {ddl}")
++        conn.execute("CREATE INDEX IF NOT EXISTS idx_appointments_patient_package ON appointments(patient_package_id)")
+         fcols = {row[1] for row in conn.execute("PRAGMA table_info(financial_entries)")}
+         if "order_id" not in fcols:
+             conn.execute("ALTER TABLE financial_entries ADD COLUMN order_id INTEGER")
+@@ -2177,6 +2187,7 @@
+     "appointments": {
+         "table": "appointments", "label": "Agendamento", "search": ["notes", "status"],
+         "fields": {"patient_id": "int", "service_id": "int", "professional_id": "int",
++                   "patient_package_id": "int", "session_number": "int",
+                    "starts_at": "datetime", "ends_at": "datetime", "status": "str",
+                    "notes": "str"},
+         "required": ["patient_id", "starts_at"],
+@@ -2376,6 +2387,18 @@
+                 found = conn.execute(f"SELECT name FROM {table} WHERE id=?",
+                                      (data[field],)).fetchone()
+                 data[label] = found["name"] if found else ""
++        if data.get("patient_package_id"):
++            pkg = conn.execute(
++                "SELECT pp.sessions_total,pp.sessions_used,pp.status,p.name AS package_name "
++                "FROM patient_packages pp JOIN packages p ON p.id=pp.package_id WHERE pp.id=?",
++                (data["patient_package_id"],)).fetchone()
++            if pkg:
++                data["package_name"] = pkg["package_name"]
++                data["package_sessions_total"] = pkg["sessions_total"]
++                data["package_sessions_used"] = pkg["sessions_used"]
++                data["package_status"] = pkg["status"]
++                if data.get("session_number"):
++                    data["session_label"] = f"Sessão {data['session_number']} de {pkg['sessions_total']}"
+     return data
+ 
+ 
+@@ -2492,7 +2515,7 @@
+     if "email" in cleaned and cleaned["email"] and not EMAIL_RE.match(cleaned["email"]):
+         raise ApiError(400, "E-mail inválido.")
+     for field in ("amount_cents", "price_cents", "duration_minutes",
+-                  "sessions_total", "sessions_used", "validity_days", "quantity", "min_quantity", "discount_cents", "installments", "score"):
++                  "sessions_total", "sessions_used", "session_number", "validity_days", "quantity", "min_quantity", "discount_cents", "installments", "score"):
+         if field == "quantity" and entity_key == "stock-movements":
+             continue
+         if cleaned.get(field) is not None and cleaned[field] < 0:
+@@ -2500,10 +2523,74 @@
+     return cleaned
+ 
+ 
++def _appointment_package(conn, patient_id, patient_package_id):
++    if not patient_package_id:
++        return None
++    row = conn.execute(
++        "SELECT pp.*,p.name AS package_name FROM patient_packages pp "
++        "JOIN packages p ON p.id=pp.package_id WHERE pp.id=?", (patient_package_id,)).fetchone()
++    if not row:
++        raise ApiError(400, "Pacote do paciente não encontrado.")
++    if patient_id and int(row["patient_id"]) != int(patient_id):
++        raise ApiError(400, "O pacote selecionado não pertence a este paciente.")
++    return row
++
++
++def _prepare_appointment_session(conn, cleaned, before=None, appointment_id=None):
++    """Valida vínculo com pacote e sugere a próxima sessão sem inventar histórico."""
++    patient_id = cleaned.get("patient_id", before["patient_id"] if before else None)
++    package_id = cleaned.get("patient_package_id", before["patient_package_id"] if before else None)
++    session_number = cleaned.get("session_number", before["session_number"] if before else None)
++    if not package_id:
++        if session_number:
++            raise ApiError(400, "Selecione o pacote para informar o número da sessão.")
++        return
++    pkg = _appointment_package(conn, patient_id, package_id)
++    total = int(pkg["sessions_total"] or 0)
++    if total < 1:
++        raise ApiError(400, "O pacote selecionado não tem sessões cadastradas.")
++    if session_number in (None, ""):
++        row = conn.execute(
++            "SELECT COALESCE(MAX(session_number),0) AS n FROM appointments "
++            "WHERE patient_package_id=? AND status!='cancelado' AND id IS NOT ?",
++            (package_id, appointment_id)).fetchone()
++        session_number = max(int(pkg["sessions_used"] or 0), int(row["n"] or 0)) + 1
++        if session_number > total:
++            raise ApiError(400, "Todas as sessões deste pacote já foram agendadas ou utilizadas.")
++        cleaned["session_number"] = session_number
++    session_number = int(session_number)
++    if session_number < 1 or session_number > total:
++        raise ApiError(400, f"A sessão deve estar entre 1 e {total}.")
++    duplicate = conn.execute(
++        "SELECT id FROM appointments WHERE patient_package_id=? AND session_number=? "
++        "AND status!='cancelado' AND id IS NOT ?",
++        (package_id, session_number, appointment_id)).fetchone()
++    if duplicate:
++        raise ApiError(400, f"A sessão {session_number} de {total} já está em outro agendamento.")
++
++
++def _sync_appointment_session_count(conn, appointment_id):
++    row = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
++    if not row or not row["patient_package_id"]:
++        return
++    should_count = 1 if row["status"] == "concluido" else 0
++    counted = int(row["session_counted"] or 0)
++    if should_count == counted:
++        return
++    delta = 1 if should_count else -1
++    conn.execute(
++        "UPDATE patient_packages SET sessions_used=MIN(sessions_total,MAX(0,sessions_used+?)),"
++        "status=CASE WHEN MIN(sessions_total,MAX(0,sessions_used+?))>=sessions_total THEN 'concluido' "
++        "WHEN status='concluido' THEN 'ativo' ELSE status END,updated_at=? WHERE id=?",
++        (delta, delta, now_iso(), row["patient_package_id"]))
++    conn.execute("UPDATE appointments SET session_counted=? WHERE id=?", (should_count, appointment_id))
++
++
+ def check_references(conn, entity_key, cleaned):
+     refs = {
+         "appointments": [("patient_id", "patients"), ("service_id", "services"),
+-                         ("professional_id", "professionals")],
++                         ("professional_id", "professionals"),
++                         ("patient_package_id", "patient_packages")],
+         "financial-entries": [("patient_id", "patients"), ("appointment_id", "appointments")],
+         "anamnesis/responses": [("form_id", "anamnesis_forms"), ("patient_id", "patients")],
+         "patient-packages": [("patient_id", "patients"), ("package_id", "packages")],
+@@ -2750,6 +2837,28 @@
+             user = self.require_user(conn)
+             if path in ("/api/auth/me", "/api/me") and self.command == "GET":
+                 return self.send_json(200, {"user": serialize(user)})
++            if path == "/api/appointment-package-options" and self.command == "GET":
++                if not can_access(user, "GET", "appointments"):
++                    raise ApiError(403, "Sem permissão para esta ação.")
++                try:
++                    patient_id = int(query.get("patient_id") or 0)
++                except ValueError:
++                    raise ApiError(400, "Paciente inválido.")
++                rows = conn.execute(
++                    "SELECT pp.id,pp.sessions_total,pp.sessions_used,pp.status,p.name AS package_name,"
++                    "(SELECT COALESCE(MAX(a.session_number),0) FROM appointments a "
++                    " WHERE a.patient_package_id=pp.id AND a.status!='cancelado') AS highest_session "
++                    "FROM patient_packages pp JOIN packages p ON p.id=pp.package_id "
++                    "WHERE pp.patient_id=? AND pp.status='ativo' ORDER BY pp.id DESC", (patient_id,)).fetchall()
++                items = []
++                for row in rows:
++                    nxt = max(int(row["sessions_used"] or 0), int(row["highest_session"] or 0)) + 1
++                    items.append({"id": row["id"], "package_name": row["package_name"],
++                                  "sessions_total": row["sessions_total"],
++                                  "sessions_used": row["sessions_used"],
++                                  "next_session": nxt if nxt <= row["sessions_total"] else None,
++                                  "label": f"{row['package_name']} ({row['sessions_used']} de {row['sessions_total']} realizadas)"})
++                return self.send_json(200, {"items": items})
+             if path == "/api/overview" and self.command == "GET":
+                 return self.send_json(200, {"overview": overview(conn)})
+             if path == "/api/settings":
+@@ -3116,7 +3225,7 @@
+             raise ApiError(403, "Sem permissão para relatórios.")
+         queries = {
+             "patients.csv": ("pacientes.csv", "SELECT id,name,phone,email,document,birth_date,address,consent_whatsapp,consent_email,active,created_at FROM patients ORDER BY name"),
+-            "agenda.csv": ("agenda.csv", "SELECT a.id,p.name AS paciente,s.name AS servico,pr.name AS profissional,a.starts_at,a.ends_at,a.status,a.notes FROM appointments a LEFT JOIN patients p ON p.id=a.patient_id LEFT JOIN services s ON s.id=a.service_id LEFT JOIN professionals pr ON pr.id=a.professional_id ORDER BY a.starts_at"),
++            "agenda.csv": ("agenda.csv", "SELECT a.id,p.name AS paciente,s.name AS servico,pr.name AS profissional,pk.name AS pacote,a.session_number AS sessao,pp.sessions_total AS sessoes_total,a.starts_at,a.ends_at,a.status,a.notes FROM appointments a LEFT JOIN patients p ON p.id=a.patient_id LEFT JOIN services s ON s.id=a.service_id LEFT JOIN professionals pr ON pr.id=a.professional_id LEFT JOIN patient_packages pp ON pp.id=a.patient_package_id LEFT JOIN packages pk ON pk.id=pp.package_id ORDER BY a.starts_at"),
+             "financial.csv": ("financeiro.csv", "SELECT f.id,p.name AS paciente,f.description,f.type,f.amount_cents/100.0 AS valor,f.status,f.due_date,f.paid_at,f.payment_method,f.category FROM financial_entries f LEFT JOIN patients p ON p.id=f.patient_id ORDER BY COALESCE(f.due_date,f.created_at) DESC"),
+         }
+         if kind not in queries:
+@@ -3268,6 +3377,8 @@
+         if entity_key in ("services", "packages", "plans", "protocols", "professionals", "products"):
+             cleaned.setdefault("active", 1)
+         check_references(conn, entity_key, cleaned)
++        if entity_key == "appointments":
++            _prepare_appointment_session(conn, cleaned)
+         ts = now_iso()
+         if entity_key == "users":
+             password = str(payload.get("password", ""))
+@@ -3371,6 +3482,8 @@
+         if entity_key == "leads":
+             try: enqueue_internal_whatsapp(conn, f"Novo lead no Agenda CRM: {cleaned.get('name')} ({cleaned.get('priority')}). Confira a triagem.", f"lead:{item_id}:support")
+             except Exception: pass
++        if entity_key == "appointments":
++            _sync_appointment_session_count(conn, item_id)
+         queued = []
+         if entity_key == "appointments" and cleaned.get("status") != "cancelado":
+             queued = enqueue_appointment_messages(conn, item_id)
+@@ -3388,6 +3501,15 @@
+         payload = self.read_json()
+         cleaned = clean_payload(entity_key, payload, partial=True)
+         check_references(conn, entity_key, cleaned)
++        if entity_key == "appointments":
++            # Se trocar/remover pacote de sessão já contada, devolve a contagem antes.
++            if before["session_counted"] and "patient_package_id" in cleaned and cleaned.get("patient_package_id") != before["patient_package_id"]:
++                conn.execute("UPDATE appointments SET status='agendado' WHERE id=?", (item_id,))
++                _sync_appointment_session_count(conn, item_id)
++                before = self.get_row(conn, entity_key, item_id)
++            if "patient_package_id" in cleaned and not cleaned.get("patient_package_id"):
++                cleaned["session_number"] = None
++            _prepare_appointment_session(conn, cleaned, before=before, appointment_id=item_id)
+         if entity_key == "users":
+             if payload.get("password"):
+                 try:
+@@ -3410,6 +3532,7 @@
+         conn.execute(f"UPDATE {cfg['table']} SET {assignments} WHERE id=?",
+                      list(cleaned.values()) + [item_id])
+         if entity_key == "appointments":
++            _sync_appointment_session_count(conn, item_id)
+             new_status = cleaned.get("status", before["status"])
+             if new_status == "cancelado":
+                 cancel_appointment_messages(conn, item_id)
+@@ -3450,6 +3573,8 @@
+                 raise ApiError(400, "Formulário arquivado, mas não excluído porque tem respostas reais.")
+             conn.execute("DELETE FROM anamnesis_responses WHERE form_id=?", (item_id,))
+         if entity_key == "appointments":
++            conn.execute("UPDATE appointments SET status='cancelado' WHERE id=?", (item_id,))
++            _sync_appointment_session_count(conn, item_id)
+             cancel_appointment_messages(conn, item_id)
+         conn.execute(f"DELETE FROM {cfg['table']} WHERE id=?", (item_id,))
+         audit(conn, user["id"], "excluir", cfg["table"], item_id, {}, self.client_ip())
+@@ -3466,6 +3591,7 @@
+             conn.execute(
+                 "UPDATE appointments SET status='cancelado', updated_at=? WHERE id=?",
+                 (now_iso(), item_id))
++            _sync_appointment_session_count(conn, item_id)
+             cancel_appointment_messages(conn, item_id)
+             audit(conn, user["id"], "cancelar", "appointments", item_id, {},
+                   self.client_ip())
+--- a/static/app.js
++++ b/static/app.js
+@@ -676,12 +676,19 @@
+   const cancelled = ["cancelled", "canceled", "cancelado"].includes(String(status).toLowerCase());
+   const duration = pick(item, ["duration_minutes", "duration"]);
+   const meta = [service, professional, duration ? duration + " min" : ""].filter(Boolean).join(" · ");
++  const session = item.session_label || (item.session_number && item.package_sessions_total
++    ? "Sessão " + item.session_number + " de " + item.package_sessions_total : "");
++  const packageLine = [item.package_name, session,
++    item.package_sessions_total !== undefined && item.package_sessions_used !== undefined
++      ? item.package_sessions_used + " de " + item.package_sessions_total + " realizadas" : ""]
++    .filter(Boolean).join(" · ");
+   const notes = pick(item, ["notes", "observation"]);
+   return '<article class="appt-card' + (cancelled ? " appt-cancelled" : "") + '">' +
+     '<div class="appt-time"><strong>' + esc(appointmentTime(item) || "Sem hora") + "</strong>" +
+     "<small>" + esc(fmtDate(appointmentDate(item))) + "</small></div>" +
+     '<div class="appt-body"><h3>' + esc(patient || "Paciente não informado") + "</h3>" +
+     (meta ? '<p class="appt-meta">' + esc(meta) + "</p>" : "") +
++    (packageLine ? '<p class="appt-meta"><strong>' + esc(packageLine) + "</strong></p>" : "") +
+     (notes ? '<p class="appt-meta">' + esc(notes) + "</p>" : "") +
+     '<p style="margin:8px 0 0">' + statusBadge(status) + "</p></div>" +
+     '<div class="appt-actions">' +
+@@ -858,6 +865,12 @@
+       options: selectOptions(state.cache.services, "Selecione o serviço") },
+     { name: "professional_id", label: "Profissional", type: "select", idValue: true,
+       options: selectOptions(state.cache.professionals, "Selecione o profissional") },
++    { name: "patient_package_id", label: "Pacote ou protocolo do paciente", type: "select", idValue: true,
++      options: [{ value: "", label: "Sem pacote" }].concat(item.patient_package_id
++        ? [{ value: item.patient_package_id, label: item.package_name || "Pacote selecionado" }] : []),
++      help: "Selecione para mostrar a sessão na agenda." },
++    { name: "session_number", label: "Sessão do pacote", type: "number", min: 1, step: 1,
++      help: "Em branco, o sistema sugere a próxima sessão." },
+     { name: "date", label: "Data", type: "date", required: true },
+     { name: "time", label: "Horário", type: "time", required: true },
+     { name: "duration_minutes", label: "Duração em minutos", type: "number", min: 5, step: 5 },
+@@ -874,13 +887,15 @@
+     patient_id: item.patient_id || "",
+     service_id: item.service_id || "",
+     professional_id: item.professional_id || "",
++    patient_package_id: item.patient_package_id || "",
++    session_number: item.session_number || "",
+     date: appointmentDate(item) || state.agendaDate,
+     time: appointmentTime(item) || "",
+     duration_minutes: pick(item, ["duration_minutes", "duration"]) || "",
+     status: pick(item, ["status"]) || "agendado",
+     notes: pick(item, ["notes", "observation"]) || ""
+   };
+-  openFormModal({
++  const root = openFormModal({
+     title: existing ? "Editar agendamento" : "Novo agendamento",
+     fields: fields,
+     values: values,
+@@ -911,6 +926,40 @@
+       else switchView("agenda");
+     }
+   });
++  const form = $("#modal-form", root);
++  const patientSelect = form.elements.patient_id;
++  const packageSelect = form.elements.patient_package_id;
++  const sessionInput = form.elements.session_number;
++  let packageOptions = [];
++  const loadPackageOptions = async () => {
++    const selected = packageSelect.value;
++    packageOptions = [];
++    if (patientSelect.value) {
++      try {
++        packageOptions = unwrapList(await api(
++          "/api/appointment-package-options?patient_id=" + encodeURIComponent(patientSelect.value)));
++      } catch (error) { packageOptions = []; }
++    }
++    packageSelect.innerHTML = '<option value="">Sem pacote</option>' + packageOptions.map((option) =>
++      '<option value="' + esc(option.id) + '">' + esc(option.label || option.package_name) + "</option>").join("");
++    if (selected && packageOptions.some((option) => String(option.id) === String(selected))) {
++      packageSelect.value = selected;
++    } else if (selected && String(item.patient_id || "") === String(patientSelect.value)) {
++      packageSelect.innerHTML += '<option value="' + esc(selected) + '">' +
++        esc(item.package_name || "Pacote selecionado") + "</option>";
++      packageSelect.value = selected;
++    } else {
++      packageSelect.value = "";
++      if (!existing) sessionInput.value = "";
++    }
++  };
++  patientSelect.addEventListener("change", loadPackageOptions);
++  packageSelect.addEventListener("change", () => {
++    const option = packageOptions.find((entry) => String(entry.id) === String(packageSelect.value));
++    if (option && option.next_session && !sessionInput.value) sessionInput.value = option.next_session;
++    if (!packageSelect.value) sessionInput.value = "";
++  });
++  loadPackageOptions();
+ }
+ 
+ async function cancelAppointment(id) {
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -432,3 +432,48 @@
+             conn = agenda.connect(db)
+             self.assertEqual(conn.execute("SELECT active FROM packages WHERE id=?", (ids["packages"],)).fetchone()[0], 0)
+             conn.close()
++
++    def test_26_agendamento_mostra_sessao_do_pacote(self):
++        self.login()
++        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Pacote Teste"})
++        patient_id = patient["item"]["id"]
++        _, package, _ = self.request("POST", "/api/packages", {
++            "name": "Protocolo 6 sessões teste", "sessions_total": 6})
++        _, patient_package, _ = self.request("POST", "/api/patient-packages", {
++            "patient_id": patient_id, "package_id": package["item"]["id"],
++            "sessions_total": 6, "sessions_used": 1})
++        patient_package_id = patient_package["item"]["id"]
++
++        status, options, _ = self.request(
++            "GET", f"/api/appointment-package-options?patient_id={patient_id}")
++        self.assertEqual(status, 200, options)
++        self.assertEqual(options["items"][0]["next_session"], 2)
++
++        starts = agenda.now_dt() + timedelta(days=4)
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "patient_package_id": patient_package_id,
++            "starts_at": starts.isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        appointment_id = data["item"]["id"]
++        self.assertEqual(data["item"]["session_number"], 2)
++        self.assertEqual(data["item"]["session_label"], "Sessão 2 de 6")
++        self.assertEqual(data["item"]["package_sessions_used"], 1)
++
++        status, duplicate, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "patient_package_id": patient_package_id,
++            "session_number": 2,
++            "starts_at": (starts + timedelta(days=1)).isoformat(timespec="seconds")})
++        self.assertEqual(status, 400, duplicate)
++
++        status, data, _ = self.request(
++            "PATCH", f"/api/appointments/{appointment_id}", {"status": "concluido"})
++        self.assertEqual(status, 200, data)
++        self.assertEqual(data["item"]["package_sessions_used"], 2)
++        # Repetir conclusão não conta duas vezes.
++        self.request("PATCH", f"/api/appointments/{appointment_id}", {"status": "concluido"})
++        _, check, _ = self.request("GET", f"/api/patient-packages/{patient_package_id}")
++        self.assertEqual(check["item"]["sessions_used"], 2)
++        # Cancelar devolve a sessão.
++        self.request("POST", f"/api/appointments/{appointment_id}/cancel", {})
++        _, check, _ = self.request("GET", f"/api/patient-packages/{patient_package_id}")
++        self.assertEqual(check["item"]["sessions_used"], 1)
