@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Saúde Capilar em Praia Grande | Aline Melo",
   description:
-    "Queda, coceira ou caspa? Avaliação capilar com tricoscopia, Método Raiz e head spa da Aline Melo no Boqueirão, Praia Grande. Agende pelo WhatsApp.",
+    "Queda, coceira ou caspa? Avaliação capilar com tricoscopia, Método Raiz e Head Spa da Aline Melo no Boqueirão, Praia Grande. Agende pelo WhatsApp.",
   robots: { index: false, follow: false },
   alternates: {
     canonical: "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar",
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Aline Melo | Saúde Capilar e Bem-Estar",
     description:
-      "Queda, coceira ou caspa? Cuidado que começa na raiz. Avaliação capilar, Método Raiz e head spa em Praia Grande.",
+      "Queda, coceira ou caspa? Cuidado que começa na raiz. Avaliação capilar, Método Raiz e Head Spa em Praia Grande.",
     type: "website",
     locale: "pt_BR",
     siteName: "Aline Melo Saúde Capilar e Bem-Estar",
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Aline Melo | Saúde Capilar e Bem-Estar",
     description:
-      "Queda, coceira ou caspa? Avaliação capilar, Método Raiz e head spa no Boqueirão, Praia Grande.",
+      "Queda, coceira ou caspa? Avaliação capilar, Método Raiz e Head Spa no Boqueirão, Praia Grande.",
     images: [
       "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image",
     ],

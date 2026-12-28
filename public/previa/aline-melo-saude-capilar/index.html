@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saúde Capilar em Praia Grande | Aline Melo</title>
-<meta name="description" content="Terapia capilar, tricoscopia e head spa no Boqueirão, Praia Grande. Método Raiz: avaliação capilar, plano de cuidado personalizado e acompanhamento. Agende pelo WhatsApp.">
+<meta name="description" content="Terapia capilar, tricoscopia e Head Spa no Boqueirão, Praia Grande. Método Raiz: avaliação capilar, plano de cuidado personalizado e acompanhamento. Agende pelo WhatsApp.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#22301f">
 <meta property="og:title" content="Aline Melo | Saúde Capilar e Bem-Estar">
-<meta property="og:description" content="Queda, coceira ou caspa? Cuidado que começa na raiz. Avaliação capilar, Método Raiz e head spa em Praia Grande.">
+<meta property="og:description" content="Queda, coceira ou caspa? Cuidado que começa na raiz. Avaliação capilar, Método Raiz e Head Spa em Praia Grande.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar">
 <meta property="og:image" content="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image">
@@ -21,7 +21,7 @@
 <link rel="canonical" href="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Aline Melo | Saúde Capilar e Bem-Estar">
-<meta name="twitter:description" content="Queda, coceira ou caspa? Avaliação capilar, Método Raiz e head spa no Boqueirão, Praia Grande.">
+<meta name="twitter:description" content="Queda, coceira ou caspa? Avaliação capilar, Método Raiz e Head Spa no Boqueirão, Praia Grande.">
 <meta name="twitter:image" content="https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -308,6 +308,32 @@ footer a,.info-bloco a{min-height:48px}
 .preco .off{display:inline-block;margin-top:6px;background:var(--dourado);color:#fff8ec;border-radius:999px;padding:3px 10px;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 .aviso-lavatorio{margin:18px 0 4px;color:var(--texto);font-size:1.02rem;line-height:1.65;max-width:62ch}
 @media(max-width:900px){.logo img{width:27px;height:33px}}
+
+/* Capa com fotos em looping e galeria Dia da Noiva (28/12/2026) */
+.hero .wrap{width:100%}
+.hero-grid{align-items:center}
+.hero-texto{max-width:760px}
+.hero-loop{position:relative;justify-self:center;width:min(380px,100%);aspect-ratio:4/5;max-height:calc(100dvh - 150px)}
+.hero-loop::before{content:"";position:absolute;inset:-14px;border:1px solid rgba(217,164,92,.55);border-radius:999px 999px 18px 18px;pointer-events:none;z-index:3}
+.hero-loop .slides{position:absolute;inset:0;overflow:hidden;border-radius:999px 999px 18px 18px;box-shadow:0 24px 60px rgba(0,0,0,.28);background:#31402b}
+.hero-loop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transform:scale(1.035);transition:opacity 1.1s ease,transform 5.5s ease}
+.hero-loop img.ativa{opacity:1;transform:scale(1)}
+.hero-loop .legenda-loop{position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);z-index:4;background:var(--creme);color:var(--texto);border-radius:14px;padding:11px 20px;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.35);white-space:nowrap}
+.hero-loop .legenda-loop b{font-family:var(--serif);font-size:1.02rem;display:block;line-height:1.25}
+.hero-loop .legenda-loop span{font-size:.78rem;color:var(--texto-2);letter-spacing:.05em}
+.loop-dots{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;gap:7px;padding:7px 9px;border-radius:999px;background:rgba(26,38,24,.48);backdrop-filter:blur(6px)}
+.loop-dots button{width:9px;height:9px;padding:0;border:0;border-radius:999px;background:rgba(255,248,236,.55);cursor:pointer}
+.loop-dots button.ativo{background:#f6d9a8;transform:scale(1.25)}
+.bridal-galeria{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:42px auto 8px;max-width:980px}
+.bridal-galeria figure{margin:0;overflow:hidden;border-radius:999px 999px 16px 16px;background:rgba(246,241,231,.08);border:1px solid rgba(217,164,92,.35)}
+.bridal-galeria img{width:100%;aspect-ratio:4/5;object-fit:cover}
+.bridal-galeria figcaption{padding:13px 12px 15px;font-family:var(--serif);font-size:1.02rem;color:#f3eddc}
+@media(max-width:900px){
+  .hero{padding-bottom:118px}
+  .hero-loop{width:min(320px,86%);margin-top:44px;max-height:56dvh}
+  .bridal-galeria{grid-template-columns:1fr;max-width:340px}
+}
+@media(prefers-reduced-motion:reduce){.hero-loop img{transition:none;transform:none}}
 </style>
 </head>
 <body>
@@ -327,7 +353,7 @@ footer a,.info-bloco a{min-height:48px}
 </header>
 <main id="topo">
   <div class="hero">
-    <div class="wrap">
+    <div class="wrap hero-grid">
       <div class="hero-texto">
         <p class="eyebrow">Praia Grande · Boqueirão</p>
         <h1>Queda, coceira ou caspa? <em>Antes de trocar de shampoo, olhe de perto.</em></h1>
@@ -337,6 +363,17 @@ footer a,.info-bloco a{min-height:48px}
           <a class="link-seta" href="#metodo">Conhecer o Método Raiz</a>
         </div>
       </div>
+      <figure class="hero-loop" id="hero-loop" aria-label="Fotos da clínica, de penteados e de maquiagem">
+        <div class="slides">
+          <img class="ativa" src="/previa-assets/aline-melo/clinica" alt="Recepção da clínica Aline Melo, com parede verde e logo" width="720" height="900" fetchpriority="high" data-legenda="A clínica" data-sub="Boqueirão, Praia Grande">
+          <img src="/previa-assets/aline-melo/noiva-penteado" alt="Noiva de costas com penteado semipreso, tiara floral e ondas longas" width="720" height="900" loading="lazy" data-legenda="Dia da Noiva" data-sub="Penteado e preparo">
+          <img src="/previa-assets/aline-melo/maquiagem" alt="Cliente sorrindo com maquiagem e penteado para ocasião especial" width="720" height="900" loading="lazy" data-legenda="Maquiagem" data-sub="Noiva e ocasiões especiais">
+          <img src="/previa-assets/aline-melo/noiva-cacheada" alt="Noiva cacheada sorrindo, com penteado preso e véu" width="720" height="900" loading="lazy" data-legenda="Penteado cacheado" data-sub="Dia da Noiva">
+          <img src="/previa-assets/aline-melo/editorial" alt="Cliente de perfil com cabelo liso longo e vestido claro" width="720" height="900" loading="lazy" data-legenda="Beleza e autoestima" data-sub="Penteados especiais">
+        </div>
+        <figcaption class="legenda-loop"><b id="loop-titulo">A clínica</b><span id="loop-sub">Boqueirão, Praia Grande</span></figcaption>
+        <div class="loop-dots" aria-label="Escolher foto da capa"></div>
+      </figure>
     </div>
   </div>
   <section class="sinais" id="sinais">
@@ -409,17 +446,17 @@ footer a,.info-bloco a{min-height:48px}
   <section class="clube" id="clube">
     <div class="wrap duo">
       <figure class="foto-arco reveal">
-        <img src="/previa-assets/aline-melo/head-spa" alt="Cliente de roupão e toalha nos olhos deitada na maca do lavatório de head spa da clínica Aline Melo" width="900" height="1216" loading="lazy">
+        <img src="/previa-assets/aline-melo/head-spa" alt="Cliente de roupão e toalha nos olhos deitada na maca do lavatório de Head Spa da clínica Aline Melo" width="900" height="1216" loading="lazy">
       </figure>
       <div class="reveal">
         <p class="eyebrow">Clube de Autocuidado</p>
         <h2>Cuide de você <em>todo mês</em></h2>
-        <p class="lead">Planos mensais de head spa no lavatório, terapia capilar e bem-estar, para manter constância e prioridade na agenda.</p>
+        <p class="lead">Planos mensais de Head Spa no lavatório, terapia capilar e bem-estar, para manter constância e prioridade na agenda.</p>
         <div class="planos">
-          <div class="plano"><h3>Essencial</h3><p>1 head spa por mês, prioridade na agenda e desconto em produtos</p><p><a class="plano-link" data-cta="clube-essencial" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Essencial%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
+          <div class="plano"><h3>Essencial</h3><p>1 sessão de Head Spa por mês, prioridade na agenda e desconto em produtos</p><p><a class="plano-link" data-cta="clube-essencial" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Essencial%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
           <div class="plano"><h3>Plus</h3><p>2 experiências por mês, prioridade na agenda e desconto em produtos</p><p><a class="plano-link" data-cta="clube-plus" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Plus%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
-          <div class="plano"><h3>Revitalize</h3><p>2 head spa + 1 revitalização por mês</p><p><a class="plano-link" data-cta="clube-revitalize" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Revitalize%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
-          <div class="plano destaque"><h3>Premium</h3><p>Terapia capilar + head spa + wellness, prioridade na agenda e sessão de aniversário</p><p><a class="plano-link" data-cta="clube-premium" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Premium%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
+          <div class="plano"><h3>Revitalize</h3><p>2 sessões de Head Spa + 1 revitalização por mês</p><p><a class="plano-link" data-cta="clube-revitalize" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Revitalize%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
+          <div class="plano destaque"><h3>Premium</h3><p>Terapia capilar + Head Spa + wellness, prioridade na agenda e sessão de aniversário</p><p><a class="plano-link" data-cta="clube-premium" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo%21%20Vim%20pelo%20site%20e%20quero%20conhecer%20o%20plano%20Premium%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Quero este plano</a></p></div>
         </div>
         <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20quero%20conhecer%20os%20planos%20do%20Clube%20de%20Autocuidado." target="_blank" rel="noopener">Conhecer os planos do Clube</a></div>
       </div>
@@ -430,10 +467,15 @@ footer a,.info-bloco a{min-height:48px}
       <p class="eyebrow" style="color:#f6d9a8">Dia da Noiva</p>
       <h2>Bridal Wellness <em>Experience</em></h2>
       <p class="lead">Preparação, relaxamento e autocuidado para esse momento especial, preferencialmente um dia antes do evento. Inclui revitalização facial, escalda-pés com massagem e vapor de ozônio, com detalhes combinados por escrito.</p>
+      <div class="bridal-galeria" aria-label="Fotos de penteado e maquiagem para o Dia da Noiva">
+        <figure><img src="/previa-assets/aline-melo/noiva-penteado" alt="Noiva de costas com penteado semipreso, tiara floral e ondas longas" width="720" height="900" loading="lazy"><figcaption>Penteado de noiva</figcaption></figure>
+        <figure><img src="/previa-assets/aline-melo/noiva-cacheada" alt="Noiva cacheada sorrindo, com penteado preso e véu" width="720" height="900" loading="lazy"><figcaption>Noiva cacheada</figcaption></figure>
+        <figure><img src="/previa-assets/aline-melo/maquiagem" alt="Cliente sorrindo com maquiagem e penteado para ocasião especial" width="720" height="900" loading="lazy"><figcaption>Maquiagem especial</figcaption></figure>
+      </div>
       <details class="acordeao" data-acordeao><summary>Ver como funciona o Dia da Noiva</summary>
       <div class="bridal-etapas">
         <div><b>01</b><h3>Preparação</h3><p>Avaliação capilar e protocolo para chegar com cabelo e couro cabeludo bem cuidados.</p></div>
-        <div><b>02</b><h3>Relaxamento</h3><p>Um dia antes do evento: head spa no lavatório, revitalização facial, escalda-pés com massagem e vapor de ozônio.</p></div>
+        <div><b>02</b><h3>Relaxamento</h3><p>Um dia antes do evento: Head Spa no lavatório, revitalização facial, escalda-pés com massagem e vapor de ozônio.</p></div>
         <div><b>03</b><h3>Autocuidado</h3><p>Penteado e maquiagem, com a mãe da noiva também.</p></div>
       </div>
       <div class="cta-secao centro"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20quero%20saber%20mais%20sobre%20a%20Bridal%20Wellness%20Experience." target="_blank" rel="noopener">Quero saber do Dia da Noiva</a></div>
@@ -444,7 +486,7 @@ footer a,.info-bloco a{min-height:48px}
     <div class="wrap">
       <p class="eyebrow">Quem cuida de você</p>
       <h2>Aline Melo, <em>terapeuta capilar</em></h2>
-      <p class="lead">Atuação em saúde capilar integrativa, terapia capilar e head spa, com acolhimento e bem-estar no cuidado do couro cabeludo e dos fios. Acadêmica de Biomedicina, em fase final de formação.</p>
+      <p class="lead">Atuação em saúde capilar integrativa, terapia capilar e Head Spa, com acolhimento e bem-estar no cuidado do couro cabeludo e dos fios. Acadêmica de Biomedicina, em fase final de formação.</p>
       <div class="credenciais reveal">
         <div class="credencial"><h3>Formação em Biomedicina</h3><p>Acadêmica de Biomedicina, em fase final de formação, unindo estudo contínuo ao cuidado capilar integrativo.</p></div>
         <div class="credencial"><h3>Protocolos avaliados</h3><p>Protocolos avaliados em declaração assinada por médicos dermatologistas do Espaço Derm, em outubro de 2025, como compatíveis com boas práticas integrativas complementares aos tratamentos dermatológicos convencionais.</p></div>
@@ -465,12 +507,12 @@ footer a,.info-bloco a{min-height:48px}
     <div class="wrap">
       <p class="eyebrow">Dúvidas frequentes</p>
       <h2>Antes de <em>agendar</em></h2>
-      <details><summary>Preciso passar pela avaliação antes de qualquer cuidado?</summary><p>A avaliação capilar com tricoscopia é a porta de entrada recomendada. É nela que couro cabeludo e fios são observados de perto para indicar o cuidado mais adequado ao seu caso. Para head spa, fale com a clínica pelo WhatsApp para confirmar a melhor opção.</p></details>
+      <details><summary>Preciso passar pela avaliação antes de qualquer cuidado?</summary><p>A avaliação capilar com tricoscopia é a porta de entrada recomendada. É nela que couro cabeludo e fios são observados de perto para indicar o cuidado mais adequado ao seu caso. Para Head Spa, fale com a clínica pelo WhatsApp para confirmar a melhor opção.</p></details>
       <details><summary>A avaliação substitui uma consulta médica?</summary><p>Não. A avaliação capilar orienta os cuidados na clínica e não substitui avaliação médica. Se forem percebidos sinais que peçam esse acompanhamento, a clínica orienta você a procurar um médico.</p></details>
       <details><summary>Onde fica a clínica e qual é o horário?</summary><p>Av. Presidente Costa e Silva, 1012, sala 109, Boqueirão, Praia Grande, SP. Atendimento de segunda a sexta, das 10h às 18h, com horário agendado.</p></details>
       <details><summary>Como funcionam valores e plano de cuidado?</summary><p>Nesta página, só a consulta de avaliação tem valor: de R$ 195,00 por R$ 97,50, com 50% de desconto. Os valores dos tratamentos e do Clube são apresentados na clínica, após a avaliação, com frequência, validade e condições combinados por escrito antes de começar.</p></details>
       <details><summary>Posso remarcar meu horário?</summary><p>Sim. Alterações devem ser pedidas com 24 horas de antecedência pelo WhatsApp oficial da clínica, (13) 99174-5252.</p></details>
-      <details><summary>Onde vejo bastidores e novidades da clínica?</summary><p>No Instagram <a href="https://www.instagram.com/alinemelosaudecapilar" target="_blank" rel="noopener">@alinemelosaudecapilar</a>, com conteúdos sobre saúde capilar, head spa e Clube de Autocuidado.</p></details>
+      <details><summary>Onde vejo bastidores e novidades da clínica?</summary><p>No Instagram <a href="https://www.instagram.com/alinemelosaudecapilar" target="_blank" rel="noopener">@alinemelosaudecapilar</a>, com conteúdos sobre saúde capilar, Head Spa e Clube de Autocuidado.</p></details>
       <div class="cta-secao"><a class="btn" href="https://wa.me/5513991745252?text=Ol%C3%A1%2C%20cl%C3%ADnica%20Aline%20Melo!%20Vim%20pelo%20site%20e%20fiquei%20com%20uma%20d%C3%BAvida%20antes%20de%20agendar." target="_blank" rel="noopener">Tirar dúvida no WhatsApp</a></div>
     </div>
   </section>
@@ -609,6 +651,39 @@ footer a,.info-bloco a{min-height:48px}
     var win=window.open(url,'_blank','noopener');
     if(!win){window.location.href=url;}
   });
+  // Capa principal: fotos em looping suave, com pausa ao passar o mouse ou focar.
+  var loop=document.getElementById('hero-loop');
+  if(loop){
+    var slides=Array.prototype.slice.call(loop.querySelectorAll('.slides img'));
+    var dotsBox=loop.querySelector('.loop-dots');
+    var titulo=document.getElementById('loop-titulo');
+    var sub=document.getElementById('loop-sub');
+    var atual=0,timer=null,pausado=false;
+    function mostrar(i){
+      atual=(i+slides.length)%slides.length;
+      slides.forEach(function(img,j){img.classList.toggle('ativa',j===atual);});
+      Array.prototype.forEach.call(dotsBox.children,function(dot,j){
+        dot.classList.toggle('ativo',j===atual);
+        dot.setAttribute('aria-current',j===atual?'true':'false');
+      });
+      titulo.textContent=slides[atual].getAttribute('data-legenda')||'';
+      sub.textContent=slides[atual].getAttribute('data-sub')||'';
+    }
+    slides.forEach(function(img,i){
+      var dot=document.createElement('button');
+      dot.type='button';
+      dot.setAttribute('aria-label','Mostrar foto '+(i+1)+' da capa');
+      dot.addEventListener('click',function(){mostrar(i);reiniciar();});
+      dotsBox.appendChild(dot);
+    });
+    function avancar(){if(!pausado&&!document.hidden)mostrar(atual+1);}
+    function reiniciar(){if(timer)clearInterval(timer);if(!reduce)timer=setInterval(avancar,4500);}
+    loop.addEventListener('mouseenter',function(){pausado=true;});
+    loop.addEventListener('mouseleave',function(){pausado=false;});
+    loop.addEventListener('focusin',function(){pausado=true;});
+    loop.addEventListener('focusout',function(){pausado=false;});
+    mostrar(0);reiniciar();
+  }
 })();
 </script>
 </body>
