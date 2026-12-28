@@ -48,7 +48,7 @@ export default function AlineMeloSaudeCapilarPreviewPage() {
       }}
     >
       <iframe
-        src="/previa/aline-melo-saude-capilar/index.html?v=20261228-sem-foto"
+        src="/previa/aline-melo-saude-capilar/index.html?v=20261228-capilar"
         title="Aline Melo Saúde Capilar e Bem-Estar"
         loading="eager"
         referrerPolicy="strict-origin-when-cross-origin"
