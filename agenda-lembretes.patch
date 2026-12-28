@@ -1,0 +1,389 @@
+--- a/app.py
++++ b/app.py
+@@ -89,6 +89,7 @@
+     patient_package_id INTEGER REFERENCES patient_packages(id) ON DELETE SET NULL,
+     session_number INTEGER,
+     session_counted INTEGER NOT NULL DEFAULT 0,
++    reminders_enabled INTEGER NOT NULL DEFAULT 1,
+     starts_at TEXT NOT NULL,
+     ends_at TEXT,
+     status TEXT NOT NULL DEFAULT 'agendado'
+@@ -320,10 +321,10 @@
+ DEFAULT_AUTOMATIONS = [
+     ("confirmacao_agendamento", "Confirmação de agendamento",
+      "Mensagem enviada logo após o agendamento ser criado."),
+-    ("lembrete_24h", "Lembrete 24 horas antes",
+-     "Lembrete enviado um dia antes do horário marcado."),
+-    ("lembrete_2h", "Lembrete 2 horas antes",
+-     "Lembrete enviado duas horas antes do horário marcado."),
++    ("lembrete_24h", "Lembrete na véspera às 18h",
++     "Lembrete enviado às 18h do dia anterior ao horário marcado."),
++    ("lembrete_2h", "Lembrete no dia às 8h",
++     "Lembrete enviado às 8h do dia; se esse horário já passou, duas horas antes."),
+     ("aniversario", "Aniversário do paciente",
+      "Mensagem de aniversário na data de nascimento cadastrada."),
+     ("cobranca", "Cobrança de valores em aberto",
+@@ -499,7 +500,8 @@
+         acols = {row[1] for row in conn.execute("PRAGMA table_info(appointments)")}
+         for col, ddl in (("patient_package_id", "INTEGER REFERENCES patient_packages(id) ON DELETE SET NULL"),
+                          ("session_number", "INTEGER"),
+-                         ("session_counted", "INTEGER NOT NULL DEFAULT 0")):
++                         ("session_counted", "INTEGER NOT NULL DEFAULT 0"),
++                         ("reminders_enabled", "INTEGER NOT NULL DEFAULT 1")):
+             if col not in acols:
+                 conn.execute(f"ALTER TABLE appointments ADD COLUMN {col} {ddl}")
+         conn.execute("CREATE INDEX IF NOT EXISTS idx_appointments_patient_package ON appointments(patient_package_id)")
+@@ -572,10 +574,54 @@
+                 "INSERT OR IGNORE INTO automations"
+                 " (key,name,description,channel,enabled,config_json,created_at,updated_at)"
+                 " VALUES (?,?,?,'ambos',1,'{}',?,?)", (key, name, description, ts, ts))
++            conn.execute(
++                "UPDATE automations SET name=?,description=?,updated_at=? WHERE key=?",
++                (name, description, ts, key))
+         for key, value in (("clinic_name", ""), ("timezone", "America/Sao_Paulo")):
+             conn.execute(
+                 "INSERT OR IGNORE INTO settings (key,value_json,updated_at) VALUES (?,?,?)",
+                 (key, json.dumps(value), ts))
++        # Migração única: fila antiga (24h/2h) passa para véspera 18h e
++        # dia 8h, com a chave de dedupe nova, sem reenviar confirmação.
++        if not conn.execute(
++                "SELECT 1 FROM settings WHERE key='reminders_schedule_v2'").fetchone():
++            current = now_dt()
++            rows = conn.execute(
++                "SELECT q.id,q.template_key,q.channel,q.status,a.id AS appt_id,"
++                "a.starts_at,a.status AS appt_status,"
++                "COALESCE(a.reminders_enabled,1) AS reminders_enabled "
++                "FROM message_queue q JOIN appointments a ON a.id=q.appointment_id "
++                "WHERE q.template_key IN ('confirmacao_agendamento',"
++                "'lembrete_24h','lembrete_2h')").fetchall()
++            for row in rows:
++                new_key = (f"appointment:{row['appt_id']}:{row['starts_at']}:"
++                           f"{row['template_key']}:{row['channel']}")
++                conn.execute(
++                    "UPDATE OR IGNORE message_queue SET dedupe_key=? WHERE id=?",
++                    (new_key, row["id"]))
++                if row["template_key"] == "confirmacao_agendamento":
++                    continue
++                if row["status"] not in ("pendente", "aguardando_configuracao", "erro"):
++                    continue
++                starts = parse_dt(row["starts_at"])
++                eve, same_day = appointment_reminder_targets(starts)
++                target = eve if row["template_key"] == "lembrete_24h" else same_day
++                if (row["appt_status"] in ("cancelado", "concluido", "faltou")
++                        or not row["reminders_enabled"] or starts <= current
++                        or (row["template_key"] == "lembrete_24h"
++                            and current.date() >= starts.date())):
++                    conn.execute(
++                        "UPDATE message_queue SET status='cancelado',updated_at=? "
++                        "WHERE id=?", (ts, row["id"]))
++                else:
++                    conn.execute(
++                        "UPDATE message_queue SET scheduled_at=?,updated_at=? "
++                        "WHERE id=?",
++                        (max(target, current).isoformat(timespec="seconds"),
++                         ts, row["id"]))
++            conn.execute(
++                "INSERT OR IGNORE INTO settings (key,value_json,updated_at) "
++                "VALUES ('reminders_schedule_v2','true',?)", (ts,))
+         _create_first_admin(conn)
+         conn.commit()
+     finally:
+@@ -761,11 +807,52 @@
+     return subject, body
+ 
+ 
++def appointment_reminder_targets(starts):
++    """Véspera às 18h e dia às 8h (ou 2h antes, se a consulta é antes das 8h)."""
++    starts = parse_dt(starts)
++    eve = (starts - timedelta(days=1)).replace(hour=18, minute=0, second=0,
++                                               microsecond=0)
++    same_day = starts.replace(hour=8, minute=0, second=0, microsecond=0)
++    if same_day >= starts:
++        same_day = starts - timedelta(hours=2)
++    return eve, same_day
++
++
++def appointment_message_schedule(starts, current=None):
++    """Horários locais das mensagens automáticas de um agendamento.
++
++    Confirmação imediata; véspera às 18h; no dia às 8h. Se as 8h já
++    passaram (ou a consulta é antes das 8h), o lembrete do dia cai para
++    duas horas antes. Lembrete cujo horário já passou não é criado, para
++    não duplicar a confirmação quando a marcação é feita em cima da hora.
++    """
++    current = current or now_dt()
++    starts = parse_dt(starts)
++    eve, same_day = appointment_reminder_targets(starts)
++    if same_day <= current:
++        same_day = starts - timedelta(hours=2)
++    schedule = {"confirmacao_agendamento": current}
++    if eve > current:
++        schedule["lembrete_24h"] = eve
++    if same_day > current:
++        schedule["lembrete_2h"] = same_day
++    return schedule
++
++
++def appointment_dedupe_key(appt, template_key, channel):
++    # A data entra na chave: remarcar gera mensagens novas, repetir a mesma
++    # marcação não duplica.
++    return (f"appointment:{appt['id']}:{appt['starts_at']}:"
++            f"{template_key}:{channel}")
++
++
+ def enqueue_appointment_messages(conn, appointment_id, kinds=None):
+-    """Confirmação imediata + lembretes de 24h e 2h, conforme consentimento."""
++    """Confirmação + lembretes da véspera e do dia, conforme consentimento."""
+     appt = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
+     if not appt or appt["status"] == "cancelado":
+         return []
++    if "reminders_enabled" in appt.keys() and not appt["reminders_enabled"]:
++        return []
+     patient = conn.execute("SELECT * FROM patients WHERE id=?",
+                            (appt["patient_id"],)).fetchone()
+     if not patient:
+@@ -773,13 +860,11 @@
+     starts = parse_dt(appt["starts_at"])
+     current = now_dt()
+     plan = kinds or ["confirmacao_agendamento", "lembrete_24h", "lembrete_2h"]
+-    schedule = {
+-        "confirmacao_agendamento": current,
+-        "lembrete_24h": max(current, starts - timedelta(hours=24)),
+-        "lembrete_2h": max(current, starts - timedelta(hours=2)),
+-    }
++    schedule = appointment_message_schedule(starts, current)
+     created = []
+     for template_key in plan:
++        if template_key not in schedule:
++            continue
+         if not automation_enabled(conn, template_key):
+             continue
+         if template_key != "confirmacao_agendamento" and starts <= current:
+@@ -791,7 +876,7 @@
+                 channel=channel, recipient=recipient, template_key=template_key,
+                 subject=subject if channel == "email" else "", body=body,
+                 scheduled_at=schedule[template_key],
+-                dedupe_key=f"appointment:{appt['id']}:{template_key}:{channel}")
++                dedupe_key=appointment_dedupe_key(appt, template_key, channel))
+             if msg_id:
+                 created.append(msg_id)
+     return created
+@@ -2192,6 +2277,7 @@
+         "table": "appointments", "label": "Agendamento", "search": ["notes", "status"],
+         "fields": {"patient_id": "int", "service_id": "int", "professional_id": "int",
+                    "patient_package_id": "int", "session_number": "int",
++                   "reminders_enabled": "bool",
+                    "starts_at": "datetime", "ends_at": "datetime", "status": "str",
+                    "notes": "str"},
+         "required": ["patient_id", "starts_at"],
+@@ -3466,6 +3552,7 @@
+             cleaned.setdefault("role", "recepcao")
+         if entity_key == "appointments":
+             cleaned.setdefault("status", "agendado")
++            cleaned.setdefault("reminders_enabled", 1)
+             cleaned["created_by"] = user["id"]
+             if not cleaned.get("ends_at"):
+                 duration = 60
+@@ -3609,13 +3696,27 @@
+         if entity_key == "appointments":
+             _sync_appointment_session_count(conn, item_id)
+             new_status = cleaned.get("status", before["status"])
+-            if new_status == "cancelado":
++            reminders_on = cleaned.get(
++                "reminders_enabled",
++                before["reminders_enabled"] if "reminders_enabled" in before.keys() else 1)
++            if new_status in ("cancelado", "concluido", "faltou") or not reminders_on:
+                 cancel_appointment_messages(conn, item_id)
+-            elif "starts_at" in cleaned and cleaned["starts_at"] != before["starts_at"]:
++            elif (before["status"] == "cancelado"
++                  or ("starts_at" in cleaned
++                      and cleaned["starts_at"] != before["starts_at"])
++                  or ("patient_id" in cleaned
++                      and cleaned["patient_id"] != before["patient_id"])
++                  or ("service_id" in cleaned
++                      and cleaned["service_id"] != before["service_id"])
++                  or ("reminders_enabled" in cleaned
++                      and bool(cleaned["reminders_enabled"])
++                      != bool(before["reminders_enabled"]
++                              if "reminders_enabled" in before.keys() else 1))):
++                # Remarcar/trocar paciente ou serviço: cancela o que estava
++                # pendente e recria com os dados novos. A chave de dedupe
++                # inclui a data, então a mesma marcação não duplica.
+                 cancel_appointment_messages(conn, item_id)
+                 enqueue_appointment_messages(conn, item_id)
+-            elif before["status"] == "cancelado" and new_status != "cancelado":
+-                enqueue_appointment_messages(conn, item_id)
+         audit(conn, user["id"], "atualizar", cfg["table"], item_id,
+               {"fields": sorted(cleaned)}, self.client_ip())
+         conn.commit()
+--- a/worker.py
++++ b/worker.py
+@@ -96,11 +96,12 @@
+ 
+ 
+ def _enqueue_for_patient(conn, patient, template_key, subject, body,
+-                         scheduled_at, dedupe_prefix):
++                         scheduled_at, dedupe_prefix, appointment_id=None):
+     created = 0
+     for channel, recipient in agenda.patient_channels(patient):
+         msg_id = agenda.enqueue_message(
+-            conn, patient_id=patient["id"], channel=channel, recipient=recipient,
++            conn, patient_id=patient["id"], appointment_id=appointment_id,
++            channel=channel, recipient=recipient,
+             template_key=template_key,
+             subject=subject if channel == "email" else "", body=body,
+             scheduled_at=scheduled_at,
+@@ -117,17 +118,26 @@
+     today = current.date()
+     clinic = agenda.clinic_name(conn)
+ 
+-    # Lembretes de agendamentos proximos (a criacao ja enfileira; aqui e a rede
+-    # de seguranca para agendamentos criados com a automacao desligada etc.).
+-    for hours, key in ((24, "lembrete_24h"), (2, "lembrete_2h")):
+-        if not agenda.automation_enabled(conn, key):
+-            continue
+-        horizon = (current + timedelta(hours=hours)).isoformat(timespec="seconds")
+-        rows = conn.execute(
+-            "SELECT * FROM appointments WHERE status IN ('agendado','confirmado')"
+-            " AND starts_at>? AND starts_at<=?",
+-            (current.isoformat(timespec="seconds"), horizon)).fetchall()
+-        for appt in rows:
++    # Lembretes: a criacao ja enfileira vespera 18h e dia 8h (fallback 2h
++    # antes). Aqui e a rede de seguranca para o que nao entrou na fila,
++    # sem antecipar o fallback de quem marcou depois das 8h.
++    rows = conn.execute(
++        "SELECT * FROM appointments WHERE status IN ('agendado','confirmado')"
++        " AND COALESCE(reminders_enabled,1)=1 AND starts_at>? AND starts_at<=?",
++        (current.isoformat(timespec="seconds"),
++         (current + timedelta(days=2)).isoformat(timespec="seconds"))).fetchall()
++    for appt in rows:
++        starts = agenda.parse_dt(appt["starts_at"])
++        created_at = agenda.parse_dt(appt["created_at"])
++        eve, same_day = agenda.appointment_reminder_targets(starts)
++        targets = (("lembrete_24h", eve), ("lembrete_2h", same_day))
++        for key, target in targets:
++            if not agenda.automation_enabled(conn, key):
++                continue
++            if target > current or created_at > target:
++                continue
++            if key == "lembrete_24h" and current.date() >= starts.date():
++                continue  # vespera perdida: o lembrete do dia cobre
+             patient = conn.execute("SELECT * FROM patients WHERE id=?",
+                                    (appt["patient_id"],)).fetchone()
+             if not patient:
+@@ -135,7 +145,8 @@
+             subject, body = agenda.appointment_message(conn, key, patient["name"], appt)
+             generated += _enqueue_for_patient(
+                 conn, patient, key, subject, body, current,
+-                f"appointment:{appt['id']}:{key}")
++                f"appointment:{appt['id']}:{appt['starts_at']}:{key}",
++                appointment_id=appt["id"])
+ 
+     if agenda.automation_enabled(conn, "aniversario"):
+         rows = conn.execute(
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -513,3 +513,84 @@
+         self.assertIn("Vender pacote", js)
+         self.assertIn("Vender pacote", html)
+         self.assertIn("/api/package-sales", js)
++
++    def test_28_lembretes_toggle_vespera_dia_remarcar_cancelar(self):
++        # Regra pura de horários, sem depender da hora em que o teste roda.
++        base = agenda.now_dt().replace(hour=10, minute=0, second=0, microsecond=0)
++        starts = base + timedelta(days=5)
++        schedule = agenda.appointment_message_schedule(starts, base)
++        self.assertEqual(schedule["lembrete_24h"].hour, 18)
++        self.assertEqual(schedule["lembrete_24h"].date(),
++                         (starts - timedelta(days=1)).date())
++        self.assertEqual(schedule["lembrete_2h"].hour, 8)
++        self.assertEqual(schedule["lembrete_2h"].date(), starts.date())
++        # Marcou depois das 8h: lembrete do dia cai para 2h antes.
++        late = agenda.appointment_message_schedule(
++            starts.replace(hour=16), starts.replace(hour=10))
++        self.assertEqual(late["lembrete_2h"].hour, 14)
++        self.assertNotIn("lembrete_24h", late)
++        # Consulta antes das 8h: 2h antes.
++        early = agenda.appointment_message_schedule(
++            starts.replace(hour=7), base)
++        self.assertEqual(early["lembrete_2h"].hour, 5)
++
++        self.login()
++        _, patient, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Lembrete Teste", "phone": "5511999991111",
++            "consent_whatsapp": True})
++        patient_id = patient["item"]["id"]
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id,
++            "starts_at": starts.isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        self.assertTrue(data["item"]["reminders_enabled"])
++        appointment_id = data["item"]["id"]
++
++        def queue():
++            conn = agenda.connect(self.db_path)
++            try:
++                return [dict(r) for r in conn.execute(
++                    "SELECT * FROM message_queue WHERE appointment_id=? ORDER BY id",
++                    (appointment_id,))]
++            finally:
++                conn.close()
++
++        rows = queue()
++        self.assertEqual(len(rows), 3)
++        by_template = {r["template_key"]: r for r in rows}
++        self.assertEqual(agenda.parse_dt(by_template["lembrete_24h"]["scheduled_at"]).hour, 18)
++        self.assertEqual(agenda.parse_dt(by_template["lembrete_2h"]["scheduled_at"]).hour, 8)
++
++        # Desligar cancela o pendente; religar reativa sem duplicar.
++        self.request("PATCH", f"/api/appointments/{appointment_id}",
++                     {"reminders_enabled": False})
++        self.assertTrue(all(r["status"] == "cancelado" for r in queue()))
++        self.request("PATCH", f"/api/appointments/{appointment_id}",
++                     {"reminders_enabled": True})
++        rows = queue()
++        self.assertEqual(len(rows), 3)
++        self.assertTrue(all(r["status"] == "pendente" for r in rows))
++
++        # Remarcar cancela as antigas e cria novas para a data nova.
++        new_starts = starts + timedelta(days=1)
++        self.request("PATCH", f"/api/appointments/{appointment_id}",
++                     {"starts_at": new_starts.isoformat(timespec="seconds")})
++        rows = queue()
++        self.assertEqual(len(rows), 6)
++        pending = [r for r in rows if r["status"] == "pendente"]
++        self.assertEqual(len(pending), 3)
++        eve = [r for r in pending if r["template_key"] == "lembrete_24h"][0]
++        self.assertEqual(agenda.parse_dt(eve["scheduled_at"]).date(),
++                         (new_starts - timedelta(days=1)).date())
++
++        # Cancelar o agendamento cancela tudo que estava pendente.
++        self.request("POST", f"/api/appointments/{appointment_id}/cancel", {})
++        self.assertFalse([r for r in queue() if r["status"] == "pendente"])
++
++        # Toggle desligado na criação: nenhuma mensagem.
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "reminders_enabled": False,
++            "starts_at": (starts + timedelta(days=3)).isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        self.assertFalse(data["item"]["reminders_enabled"])
++        self.assertEqual(data["queued_messages"], 0)
+--- a/static/app.js
++++ b/static/app.js
+@@ -881,6 +881,7 @@
+       { value: "faltou", label: "Não compareceu" },
+       { value: "cancelado", label: "Cancelado" }
+     ] },
++    { name: "reminders_enabled", label: "Enviar confirmação e lembretes automáticos", type: "checkbox", full: true },
+     { name: "notes", label: "Observações", type: "textarea", full: true, placeholder: "Algo importante para este atendimento" }
+   ];
+   const values = {
+@@ -893,6 +894,8 @@
+     time: appointmentTime(item) || "",
+     duration_minutes: pick(item, ["duration_minutes", "duration"]) || "",
+     status: pick(item, ["status"]) || "agendado",
++    reminders_enabled: item.reminders_enabled === undefined || item.reminders_enabled === null
++      ? true : Boolean(item.reminders_enabled),
+     notes: pick(item, ["notes", "observation"]) || ""
+   };
+   const root = openFormModal({
