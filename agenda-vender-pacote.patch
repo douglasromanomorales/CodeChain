@@ -1,0 +1,215 @@
+--- a/app.py
++++ b/app.py
+@@ -257,7 +257,7 @@
+     id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+     description TEXT NOT NULL, quantity INTEGER NOT NULL DEFAULT 1,
+     unit_price_cents INTEGER NOT NULL DEFAULT 0, total_cents INTEGER NOT NULL DEFAULT 0,
+-    product_id INTEGER, service_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
++    product_id INTEGER, service_id INTEGER, package_id INTEGER, patient_package_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS products (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sku TEXT NOT NULL DEFAULT '',
+     category TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL DEFAULT 0,
+@@ -508,6 +508,10 @@
+             conn.execute("ALTER TABLE financial_entries ADD COLUMN order_id INTEGER")
+         if "installment_number" not in fcols:
+             conn.execute("ALTER TABLE financial_entries ADD COLUMN installment_number INTEGER")
++        ocols = {row[1] for row in conn.execute("PRAGMA table_info(order_items)")}
++        for col in ("package_id", "patient_package_id"):
++            if col not in ocols:
++                conn.execute(f"ALTER TABLE order_items ADD COLUMN {col} INTEGER")
+         # Clube de Autocuidado vira plano separado, sem inativar o pacote de origem.
+         for pkg in conn.execute("SELECT * FROM packages WHERE lower(name) LIKE '%clube%' OR lower(description) LIKE '%clube de autocuidado%'").fetchall():
+             conn.execute("INSERT OR IGNORE INTO plans (name,description,price_cents,billing_cycle,benefits,active,source_package_id,created_at,updated_at) VALUES (?,?,?,'mensal',?,?,?,?,?)",
+@@ -2859,6 +2863,8 @@
+                                   "next_session": nxt if nxt <= row["sessions_total"] else None,
+                                   "label": f"{row['package_name']} ({row['sessions_used']} de {row['sessions_total']} realizadas)"})
+                 return self.send_json(200, {"items": items})
++            if path == "/api/package-sales" and self.command == "POST":
++                return self.package_sale(conn, user)
+             if path == "/api/overview" and self.command == "GET":
+                 return self.send_json(200, {"overview": overview(conn)})
+             if path == "/api/settings":
+@@ -3271,6 +3277,75 @@
+         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+ 
+     # ------------------------------------------------------------ CRUD genérico
++    def package_sale(self, conn, user):
++        """Vende pacote em uma transacao: sessoes + comanda + financeiro."""
++        if not (can_access(user, "POST", "patient-packages") or can_access(user, "POST", "orders")):
++            raise ApiError(403, "Sem permissão para vender pacote.")
++        payload = self.read_json()
++        def as_int(name):
++            try:
++                return int(payload.get(name) or 0)
++            except (TypeError, ValueError):
++                raise ApiError(400, "Dados da venda inválidos.")
++        def as_cents(name, default=None):
++            raw = payload.get(name)
++            if raw in (None, ""):
++                return default
++            try:
++                return int(round(float(str(raw).replace(",", ".")) * 100))
++            except (TypeError, ValueError):
++                raise ApiError(400, "Valor da venda inválido.")
++        patient_id, package_id = as_int("patient_id"), as_int("package_id")
++        if not patient_id or not package_id:
++            raise ApiError(400, "Selecione a paciente e o pacote.")
++        patient = conn.execute("SELECT id,name,active FROM patients WHERE id=?", (patient_id,)).fetchone()
++        if not patient or not patient["active"]:
++            raise ApiError(400, "Paciente não encontrada ou inativa.")
++        package = conn.execute("SELECT * FROM packages WHERE id=?", (package_id,)).fetchone()
++        if not package or not package["active"]:
++            raise ApiError(400, "Pacote não encontrado ou inativo.")
++        price_cents = as_cents("unit_price", int(package["price_cents"] or 0))
++        discount_cents = as_cents("discount", 0)
++        if price_cents < 0 or discount_cents < 0 or discount_cents > price_cents:
++            raise ApiError(400, "O desconto não pode ser maior que o valor do pacote.")
++        installments = as_int("installments") or 1
++        if installments < 1 or installments > 24:
++            raise ApiError(400, "Informe de 1 a 24 parcelas.")
++        payment_method = str(payload.get("payment_method") or "").strip()[:80]
++        notes = str(payload.get("notes") or "").strip()[:1000]
++        ts = now_iso()
++        expires_at = None
++        if package["validity_days"]:
++            expires_at = (now_dt() + timedelta(days=int(package["validity_days"]))).isoformat(timespec="seconds")
++        cur = conn.execute(
++            "INSERT INTO patient_packages (patient_id,package_id,sessions_total,sessions_used,starts_at,expires_at,status,created_at,updated_at) VALUES (?,?,?,0,?,?,'ativo',?,?)",
++            (patient_id, package_id, int(package["sessions_total"] or 1), ts, expires_at, ts, ts))
++        patient_package_id = cur.lastrowid
++        total_cents = price_cents - discount_cents
++        cur = conn.execute(
++            "INSERT INTO orders (patient_id,status,subtotal_cents,discount_cents,total_cents,payment_method,installments,notes,created_at,updated_at) VALUES (?,'aberta',?,?,?,?,?,?,?,?)",
++            (patient_id, price_cents, discount_cents, total_cents, payment_method, installments, notes, ts, ts))
++        order_id = cur.lastrowid
++        conn.execute(
++            "INSERT INTO order_items (order_id,description,quantity,unit_price_cents,total_cents,package_id,patient_package_id,created_at,updated_at) VALUES (?,?,1,?,?,?,?,?,?)",
++            (order_id, package["name"], price_cents, price_cents, package_id, patient_package_id, ts, ts))
++        base, rest = total_cents // installments, total_cents % installments
++        entry_ids = []
++        for number in range(1, installments + 1):
++            amount = base + (rest if number == installments else 0)
++            due = (now_dt().date() + timedelta(days=30 * (number - 1))).isoformat()
++            cur = conn.execute(
++                "INSERT INTO financial_entries (patient_id,description,type,amount_cents,status,due_date,payment_method,category,notes,order_id,installment_number,created_at,updated_at) VALUES (?,?,'receita',?,'pendente',?,?,'pacote',?,?,?,?,?)",
++                (patient_id, f"{package['name']} parcela {number}/{installments}", amount, due, payment_method, notes, order_id, number, ts, ts))
++            entry_ids.append(cur.lastrowid)
++        audit(conn, user["id"], "vender_pacote", "patient_packages", patient_package_id,
++              {"package_id": package_id, "order_id": order_id, "total_cents": total_cents}, self.client_ip())
++        conn.commit()
++        patient_package = output_item(conn, "patient-packages", conn.execute("SELECT * FROM patient_packages WHERE id=?", (patient_package_id,)).fetchone())
++        order = output_item(conn, "orders", conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
++        entries = [output_item(conn, "financial-entries", conn.execute("SELECT * FROM financial_entries WHERE id=?", (entry_id,)).fetchone()) for entry_id in entry_ids]
++        return self.send_json(201, {"patient_package": patient_package, "order": order, "financial_entries": entries})
++
+     def entity_route(self, conn, user, path, query):
+         if not path.startswith("/api/"):
+             raise ApiError(404, "Rota não encontrada.")
+--- a/static/app.js
++++ b/static/app.js
+@@ -2453,8 +2453,9 @@
+   const box=$("#orders-content"); box.innerHTML=loadingHTML("Carregando comandas...");
+   try { await ensureLookups(); await fetchList("orders","/api/orders"); await fetchList("products","/api/products").catch(()=>[]);
+     const rows=state.cache.orders.map(o=>'<tr><td>'+mainSub('Comanda '+o.id,(o.items||[]).map(i=>i.quantity+'x '+i.description).join(', '))+'</td><td>'+esc(nameOf(state.cache.patients,o.patient_id))+'</td><td>'+statusBadge(o.status)+'</td><td class="num">'+esc(fmtMoney(o.total||0))+'</td><td>'+esc(o.installments||1)+'x '+esc(o.payment_method||'')+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-order-close="'+o.id+'">Fechar e pagar</button></td></tr>').join('');
+-    box.innerHTML='<div class="toolbar card"><p class="toolbar-note">Comanda gera parcelas no financeiro e baixa produto do estoque.</p><button class="btn btn-primary" id="new-order">Nova comanda</button></div>'+(rows?simpleTable(['Comanda','Paciente','Situação','Total','Pagamento',''],rows):emptyHTML('Nenhuma comanda','Abra a primeira comanda.',''));
++    box.innerHTML='<div class="toolbar card"><p class="toolbar-note">Venda de pacote libera sessões. Comanda avulsa gera financeiro e baixa produto do estoque.</p><div class="toolbar-group"><button class="btn btn-primary" id="sell-package-order">Vender pacote</button><button class="btn btn-outline" id="new-order">Nova comanda</button></div></div>'+(rows?simpleTable(['Comanda','Paciente','Situação','Total','Pagamento',''],rows):emptyHTML('Nenhuma comanda','Abra a primeira comanda.',''));
+     $("#new-order",box).addEventListener('click',openOrderForm);
++    $("#sell-package-order",box).addEventListener('click',openPackageSaleForm);
+     $$('[data-order-close]',box).forEach(b=>b.addEventListener('click',async()=>{await api('/api/orders/'+b.dataset.orderClose+'/pay',{method:'POST',body:{paid:true}});toast('Comanda fechada','Parcelas marcadas como pagas.');loadOrders();}));
+   } catch(e){box.innerHTML=errorHTML(e);}
+ }
+@@ -2469,6 +2470,31 @@
+       await api('/api/orders',{method:'POST',body:{patient_id:d.patient_id,discount:d.discount,installments:d.installments,payment_method:d.payment_method,notes:d.notes,
+       items:[{description:d.item_description,quantity:d.quantity,unit_price:d.unit_price}]}});toast('Comanda criada','Financeiro gerado.');loadOrders();}});
+ }
++async function openPackageSaleForm() {
++  await ensureLookups();
++  await fetchList("packages", "/api/packages").catch(() => []);
++  const packages = state.cache.packages.filter((item) => item.active !== false);
++  if (!packages.length) { toast("Nenhum pacote ativo", "Cadastre ou ative um pacote antes de vender."); return; }
++  const options = packages.map((item) => ({value:item.id, label:item.name+" · "+(item.sessions_total||1)+" sessões · "+fmtMoney(item.price||0)}));
++  const first = packages[0];
++  const root = openFormModal({title:"Vender pacote",wide:true,fields:[
++    {name:"patient_id",label:"Paciente",type:"select",required:true,idValue:true,full:true,options:selectOptions(state.cache.patients,"Selecione a paciente")},
++    {name:"package_id",label:"Pacote",type:"select",required:true,idValue:true,full:true,options:options,help:"As sessões e a validade vêm do pacote selecionado."},
++    {name:"unit_price",label:"Valor do pacote em reais",type:"number",min:0,step:"0.01",required:true},
++    {name:"discount",label:"Desconto em reais",type:"number",min:0,step:"0.01"},
++    {name:"installments",label:"Parcelas",type:"number",min:1,step:1,required:true},
++    {name:"payment_method",label:"Forma de pagamento",type:"select",options:["Pix","Cartão de crédito","Cartão de débito","Dinheiro","Transferência","Outro"]},
++    {name:"notes",label:"Observações",type:"textarea",full:true}],
++    values:{package_id:first.id,unit_price:first.price||0,discount:0,installments:1,payment_method:"Pix"},submitLabel:"Vender pacote",onSubmit:async(d)=>{
++      const sale=await api("/api/package-sales",{method:"POST",body:d});
++      toast("Pacote vendido",sale.patient_package.sessions_total+" sessões liberadas para agendar.");
++      loadOrders(); loadPackages();}});
++  const form=$("#modal-form",root);
++  form.elements.package_id.addEventListener("change",()=>{
++    const selected=packages.find((item)=>String(item.id)===String(form.elements.package_id.value));
++    if(selected) form.elements.unit_price.value=selected.price||0;
++  });
++}
+ async function loadInventory() {
+   const box=$("#inventory-content"); box.innerHTML=loadingHTML("Carregando estoque...");
+   try { await fetchList("products","/api/products");
+@@ -2656,6 +2682,7 @@
+   $("#new-anamnesis-form").addEventListener("click", () => openAnamnesisForm());
+   $("#new-anamnesis-response").addEventListener("click", () => openAnamnesisResponse());
+   $("#new-package").addEventListener("click", () => openCatalogForm("packages"));
++  const sellPackage=$("#sell-package"); if(sellPackage) sellPackage.addEventListener("click",openPackageSaleForm);
+   $("#new-protocol").addEventListener("click", () => openCatalogForm("protocols"));
+   $("#new-service").addEventListener("click", () => openCatalogForm("services"));
+   $("#new-professional").addEventListener("click", () => openCatalogForm("professionals"));
+--- a/static/index.html
++++ b/static/index.html
+@@ -176,8 +176,8 @@
+     <section class="view" id="view-packages" hidden>
+       <h2 class="section-title">Pacotes</h2>
+       <div class="toolbar card">
+-        <p class="toolbar-note">Pacotes de sessões oferecidos pela clínica.</p>
+-        <button class="btn btn-primary" id="new-package">Novo pacote</button>
++        <p class="toolbar-note">Para vender, use Vender pacote: libera as sessões e lança o financeiro.</p>
++        <div class="toolbar-group"><button class="btn btn-primary" id="sell-package">Vender pacote</button><button class="btn btn-outline" id="new-package">Novo pacote</button></div>
+       </div>
+       <div id="packages-content"></div>
+       <h2 class="section-title">Planos e assinaturas</h2>
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -477,3 +477,39 @@
+         self.request("POST", f"/api/appointments/{appointment_id}/cancel", {})
+         _, check, _ = self.request("GET", f"/api/patient-packages/{patient_package_id}")
+         self.assertEqual(check["item"]["sessions_used"], 1)
++
++    def test_27_vender_pacote_cria_sessoes_comanda_e_financeiro(self):
++        self.login()
++        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Venda Pacote"})
++        patient_id = patient["item"]["id"]
++        _, package, _ = self.request("POST", "/api/packages", {
++            "name": "Pacote venda 6 sessões", "sessions_total": 6,
++            "price_cents": 120000, "validity_days": 120})
++        package_id = package["item"]["id"]
++
++        status, sale, _ = self.request("POST", "/api/package-sales", {
++            "patient_id": patient_id, "package_id": package_id,
++            "discount": 200, "installments": 2, "payment_method": "Pix"})
++        self.assertEqual(status, 201, sale)
++        self.assertEqual(sale["patient_package"]["sessions_total"], 6)
++        self.assertEqual(sale["patient_package"]["sessions_used"], 0)
++        self.assertTrue(sale["patient_package"]["expires_at"])
++        self.assertEqual(sale["order"]["total_cents"], 100000)
++        self.assertEqual(sale["order"]["items"][0]["package_id"], package_id)
++        self.assertEqual(len(sale["financial_entries"]), 2)
++        self.assertEqual(sum(x["amount_cents"] for x in sale["financial_entries"]), 100000)
++
++        status, options, _ = self.request(
++            "GET", f"/api/appointment-package-options?patient_id={patient_id}")
++        self.assertEqual(status, 200, options)
++        self.assertEqual(options["items"][0]["next_session"], 1)
++
++        status, invalid, _ = self.request("POST", "/api/package-sales", {
++            "patient_id": patient_id, "package_id": package_id, "discount": 99999})
++        self.assertEqual(status, 400, invalid)
++
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        html = (Path(__file__).parents[1] / "static" / "index.html").read_text(encoding="utf-8")
++        self.assertIn("Vender pacote", js)
++        self.assertIn("Vender pacote", html)
++        self.assertIn("/api/package-sales", js)
