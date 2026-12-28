@@ -1,0 +1,697 @@
+--- a/app.py
++++ b/app.py
+@@ -90,6 +90,8 @@
+     session_number INTEGER,
+     session_counted INTEGER NOT NULL DEFAULT 0,
+     reminders_enabled INTEGER NOT NULL DEFAULT 1,
++    patient_confirmed_at TEXT,
++    patient_response TEXT NOT NULL DEFAULT '',
+     starts_at TEXT NOT NULL,
+     ends_at TEXT,
+     status TEXT NOT NULL DEFAULT 'agendado'
+@@ -99,6 +101,24 @@
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+ );
++CREATE TABLE IF NOT EXISTS waitlist_entries (
++    id INTEGER PRIMARY KEY AUTOINCREMENT,
++    patient_id INTEGER NOT NULL REFERENCES patients(id),
++    service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,
++    professional_id INTEGER REFERENCES professionals(id) ON DELETE SET NULL,
++    period TEXT NOT NULL DEFAULT 'qualquer'
++        CHECK (period IN ('qualquer','manha','tarde','noite')),
++    preferred_from TEXT,
++    preferred_to TEXT,
++    notes TEXT NOT NULL DEFAULT '',
++    status TEXT NOT NULL DEFAULT 'aguardando'
++        CHECK (status IN ('aguardando','chamado','aceito','recusado','cancelado','expirado')),
++    offered_starts_at TEXT, offered_ends_at TEXT,
++    offered_service_id INTEGER, offered_professional_id INTEGER,
++    offered_at TEXT, offer_expires_at TEXT,
++    appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
++    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
++);
+ CREATE TABLE IF NOT EXISTS schedule_blocks (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     starts_at TEXT NOT NULL,
+@@ -333,6 +353,8 @@
+      "Convite para pacientes sem retorno há muito tempo."),
+     ("triagem_whatsapp", "Triagem automática no WhatsApp",
+      "Responde quem chama a clínica, registra o lead e agenda com cadastro do paciente."),
++    ("lista_espera", "Lista de espera e encaixe",
++     "Quando um horário cancela, chama a próxima pessoa da lista de espera."),
+ ]
+ 
+ 
+@@ -501,7 +523,9 @@
+         for col, ddl in (("patient_package_id", "INTEGER REFERENCES patient_packages(id) ON DELETE SET NULL"),
+                          ("session_number", "INTEGER"),
+                          ("session_counted", "INTEGER NOT NULL DEFAULT 0"),
+-                         ("reminders_enabled", "INTEGER NOT NULL DEFAULT 1")):
++                         ("reminders_enabled", "INTEGER NOT NULL DEFAULT 1"),
++                         ("patient_confirmed_at", "TEXT"),
++                         ("patient_response", "TEXT NOT NULL DEFAULT ''")):
+             if col not in acols:
+                 conn.execute(f"ALTER TABLE appointments ADD COLUMN {col} {ddl}")
+         conn.execute("CREATE INDEX IF NOT EXISTS idx_appointments_patient_package ON appointments(patient_package_id)")
+@@ -794,16 +818,16 @@
+     first = (patient_name or "").split(" ")[0] or "Olá"
+     if template_key == "confirmacao_agendamento":
+         subject = f"Agendamento confirmado - {clinic}"
+-        body = (f"Olá, {first}! Seu agendamento{service} em {clinic} está confirmado "
+-                f"para {when}. Se precisar remarcar, fale com a gente por aqui.")
++        body = (f"Olá, {first}! Seu agendamento{service} em {clinic} está marcado "
++                f"para {when}. Responda SIM para confirmar ou NÃO se precisar remarcar.")
+     elif template_key == "lembrete_24h":
+         subject = f"Lembrete do seu agendamento - {clinic}"
+         body = (f"Olá, {first}! Passando para lembrar do seu agendamento{service} "
+-                f"em {clinic} amanhã, {when}. Até lá!")
++                f"em {clinic} amanhã, {when}. Responda SIM para confirmar ou NÃO se precisar remarcar.")
+     else:
+         subject = f"Seu horário está chegando - {clinic}"
+         body = (f"Olá, {first}! Seu agendamento{service} em {clinic} é hoje, {when}. "
+-                f"Estamos te esperando.")
++                f"Responda SIM para confirmar ou NÃO se precisar remarcar.")
+     return subject, body
+ 
+ 
+@@ -894,6 +918,153 @@
+         (now_iso(), appointment_id))
+ 
+ 
++# ---------------------------------------------------------- lista de espera
++def _waitlist_period_matches(period, starts):
++    hour = parse_dt(starts).hour
++    return (period in ("", "qualquer") or (period == "manha" and hour < 12)
++            or (period == "tarde" and 12 <= hour < 18)
++            or (period == "noite" and hour >= 18))
++
++
++def _slot_occupied(conn, starts, ends, professional_id=None, exclude_id=None):
++    rows = conn.execute(
++        "SELECT id,starts_at,ends_at,professional_id FROM appointments "
++        "WHERE status IN ('agendado','confirmado') AND starts_at<? AND COALESCE(ends_at,starts_at)>?",
++        (parse_dt(ends).isoformat(timespec="seconds"),
++         parse_dt(starts).isoformat(timespec="seconds"))).fetchall()
++    for row in rows:
++        if exclude_id and row["id"] == exclude_id:
++            continue
++        if professional_id and row["professional_id"] and row["professional_id"] != professional_id:
++            continue
++        return True
++    return False
++
++
++def expire_waitlist_offers(conn):
++    """Oferta vencida volta para a fila e o próximo é chamado, sem duplicar."""
++    expired = conn.execute(
++        "SELECT * FROM waitlist_entries WHERE status='chamado' AND offer_expires_at IS NOT NULL "
++        "AND offer_expires_at<=?", (now_iso(),)).fetchall()
++    for entry in expired:
++        conn.execute(
++            "UPDATE waitlist_entries SET status='aguardando',offered_starts_at=NULL,"
++            "offered_ends_at=NULL,offered_at=NULL,offer_expires_at=NULL,updated_at=? WHERE id=?",
++            (now_iso(), entry["id"]))
++        if entry["offered_starts_at"]:
++            offer_waitlist_for_slot(conn, {
++                "patient_id": None, "service_id": entry["offered_service_id"],
++                "professional_id": entry["offered_professional_id"],
++                "starts_at": entry["offered_starts_at"],
++                "ends_at": entry["offered_ends_at"]}, exclude_entry_id=entry["id"])
++    return len(expired)
++
++
++def offer_waitlist_for_slot(conn, slot, exclude_entry_id=None):
++    """Chama a primeira pessoa compatível para um horário que vagou."""
++    if not automation_enabled(conn, "lista_espera"):
++        return None
++    starts = parse_dt(slot["starts_at"])
++    ends = parse_dt(slot["ends_at"]) if slot["ends_at"] else starts + timedelta(minutes=60)
++    current = now_dt()
++    if starts <= current + timedelta(minutes=30):
++        return None
++    # Um chamado por horário: não chama duas pessoas para o mesmo encaixe.
++    already = conn.execute(
++        "SELECT id FROM waitlist_entries WHERE status='chamado' AND offered_starts_at=?",
++        (starts.isoformat(timespec="seconds"),)).fetchone()
++    if already:
++        return already["id"]
++    if _slot_occupied(conn, starts, ends, slot["professional_id"]):
++        return None
++    entries = conn.execute(
++        "SELECT w.*,p.name AS patient_name,p.phone,p.consent_whatsapp FROM waitlist_entries w "
++        "JOIN patients p ON p.id=w.patient_id WHERE w.status='aguardando' "
++        "ORDER BY w.created_at,w.id").fetchall()
++    for entry in entries:
++        if exclude_entry_id and entry["id"] == exclude_entry_id:
++            continue
++        if slot["patient_id"] and entry["patient_id"] == slot["patient_id"]:
++            continue
++        if entry["service_id"] and slot["service_id"] and entry["service_id"] != slot["service_id"]:
++            continue
++        if entry["professional_id"] and slot["professional_id"] and entry["professional_id"] != slot["professional_id"]:
++            continue
++        if not _waitlist_period_matches(entry["period"], starts):
++            continue
++        day = starts.date().isoformat()
++        if entry["preferred_from"] and day < entry["preferred_from"][:10]:
++            continue
++        if entry["preferred_to"] and day > entry["preferred_to"][:10]:
++            continue
++        if not entry["consent_whatsapp"] or not (entry["phone"] or "").strip():
++            continue
++        expires = min(current + timedelta(hours=2), starts - timedelta(minutes=15))
++        service_id = entry["service_id"] or slot["service_id"]
++        service_name = ""
++        if service_id:
++            row = conn.execute("SELECT name FROM services WHERE id=?", (service_id,)).fetchone()
++            service_name = f" ({row['name']})" if row else ""
++        first = (entry["patient_name"] or "").split(" ")[0] or "Olá"
++        conn.execute(
++            "UPDATE waitlist_entries SET status='chamado',offered_starts_at=?,offered_ends_at=?,"
++            "offered_service_id=?,offered_professional_id=?,offered_at=?,offer_expires_at=?,updated_at=? "
++            "WHERE id=? AND status='aguardando'",
++            (starts.isoformat(timespec="seconds"), ends.isoformat(timespec="seconds"),
++             service_id, slot["professional_id"], now_iso(),
++             expires.isoformat(timespec="seconds"), now_iso(), entry["id"]))
++        enqueue_message(
++            conn, patient_id=entry["patient_id"], channel="whatsapp",
++            recipient=entry["phone"], template_key="lista_espera",
++            body=(f"Olá, {first}! Abriu um horário{service_name} em {clinic_name(conn)} "
++                  f"para {format_dt_br(starts)}. Quer esse encaixe? Responda SIM para "
++                  f"reservar ou NÃO para recusar. Seguramos até {format_dt_br(expires)}."),
++            scheduled_at=current,
++            dedupe_key=f"waitlist:{entry['id']}:{starts.isoformat(timespec='seconds')}")
++        audit(conn, None, "lista_espera_chamada", "waitlist_entries", entry["id"],
++              {"starts_at": starts.isoformat(timespec="seconds")}, "")
++        return entry["id"]
++    return None
++
++
++def accept_waitlist_offer(conn, entry):
++    """Aceite vira agendamento confirmado, se o horário seguir livre."""
++    starts, ends = parse_dt(entry["offered_starts_at"]), parse_dt(entry["offered_ends_at"])
++    if starts <= now_dt() or _slot_occupied(conn, starts, ends, entry["offered_professional_id"]):
++        conn.execute(
++            "UPDATE waitlist_entries SET status='aguardando',offered_starts_at=NULL,"
++            "offered_ends_at=NULL,offered_at=NULL,offer_expires_at=NULL,updated_at=? WHERE id=?",
++            (now_iso(), entry["id"]))
++        return None
++    ts = now_iso()
++    cur = conn.execute(
++        "INSERT INTO appointments (patient_id,service_id,professional_id,starts_at,ends_at,"
++        "status,notes,patient_confirmed_at,patient_response,created_by,created_at,updated_at) "
++        "VALUES (?,?,?,?,?,'confirmado','Encaixe pela lista de espera.',?,'sim',NULL,?,?)",
++        (entry["patient_id"], entry["offered_service_id"], entry["offered_professional_id"],
++         entry["offered_starts_at"], entry["offered_ends_at"], ts, ts, ts))
++    appointment_id = cur.lastrowid
++    conn.execute(
++        "UPDATE waitlist_entries SET status='aceito',appointment_id=?,updated_at=? WHERE id=?",
++        (appointment_id, ts, entry["id"]))
++    enqueue_appointment_messages(conn, appointment_id)
++    audit(conn, None, "lista_espera_aceita", "waitlist_entries", entry["id"],
++          {"appointment_id": appointment_id}, "")
++    return appointment_id
++
++
++def decline_waitlist_offer(conn, entry):
++    slot = {"patient_id": None, "service_id": entry["offered_service_id"],
++            "professional_id": entry["offered_professional_id"],
++            "starts_at": entry["offered_starts_at"], "ends_at": entry["offered_ends_at"]}
++    conn.execute(
++        "UPDATE waitlist_entries SET status='recusado',updated_at=? WHERE id=?",
++        (now_iso(), entry["id"]))
++    audit(conn, None, "lista_espera_recusada", "waitlist_entries", entry["id"], {}, "")
++    if slot["starts_at"]:
++        offer_waitlist_for_slot(conn, slot)
++
++
+ 
+ # ---------------------------------------------------------- triagem WhatsApp
+ TRIAGE_STAGE_LABELS = {
+@@ -1484,6 +1655,125 @@
+                              "não quero mensagens") or folded.startswith("parar ")
+         wants_back = folded in ("voltar", "continuar", "quero voltar")
+ 
++        # Confirmação SIM/NÃO e encaixe da lista de espera vêm antes da
++        # triagem, mas só com pedido pendente e sem atendente humano no meio.
++        _sim = folded in ("sim", "confirmo", "confirmado", "pode confirmar",
++                          "vou sim", "estarei la", "aceito", "quero sim")
++        _nao = folded in ("nao", "nao vou", "nao consigo", "nao poderei",
++                          "nao quero", "recuso")
++        _pending = data.get("_pending_appointment_action") or {}
++        if (patient and not conv["opted_out"] and not conv["human_takeover"]
++                and (_sim or _nao or (_pending and folded in ("remarcar", "cancelar")))):
++            expire_waitlist_offers(conn)
++            def _finish_direct(reply_text, action_name, new_stage=None, appointment_id=None):
++                conn.execute(
++                    "UPDATE whatsapp_conversations SET patient_id=?,stage=?,data_json=?,"
++                    "last_message_at=?,last_reply_at=?,updated_at=? WHERE id=?",
++                    (patient["id"], new_stage or stage,
++                     json.dumps(data, ensure_ascii=False), ts, ts, ts, conv["id"]))
++                conn.execute(
++                    "INSERT INTO whatsapp_inbound_messages (message_id,phone,lead_id,text_hash,"
++                    "stage,direction,automated,source,received_at,created_at) "
++                    "VALUES (?,?,NULL,?,?,'inbound',0,'cliente',?,?)",
++                    (message_id, phone,
++                     hashlib.sha256(text.encode("utf-8")).hexdigest(),
++                     new_stage or stage, ts, ts))
++                audit(conn, None, action_name, "appointments", appointment_id, {}, "")
++                conn.commit()
++                return {"ok": True, "duplicate": False, "reply": reply_text,
++                        "replies": [reply_text] if reply_text else [],
++                        "lead_id": conv["lead_id"], "stage": new_stage or stage,
++                        "action": action_name, "patient_id": patient["id"],
++                        "appointment_id": appointment_id, "human_takeover": False,
++                        "human_takeover_reason": ""}
++            # 1) Encaixe chamado tem prioridade no SIM/NÃO.
++            offer = conn.execute(
++                "SELECT * FROM waitlist_entries WHERE patient_id=? AND status='chamado' "
++                "AND offer_expires_at>? ORDER BY id DESC LIMIT 1",
++                (patient["id"], ts)).fetchone()
++            if offer and (_sim or _nao):
++                data.pop("_pending_appointment_action", None)
++                if _sim:
++                    new_id = accept_waitlist_offer(conn, offer)
++                    if new_id:
++                        return _finish_direct(
++                            f"Pronto! Seu encaixe ficou reservado para "
++                            f"{format_dt_br(offer['offered_starts_at'])}. Te esperamos!",
++                            "lista_espera_aceita", appointment_id=new_id)
++                    return _finish_direct(
++                        "Esse horário acabou de ser ocupado. Você continua na lista "
++                        "de espera e chamamos no próximo encaixe.",
++                        "lista_espera_ocupada")
++                decline_waitlist_offer(conn, offer)
++                return _finish_direct(
++                    "Tudo bem, recusei esse encaixe para você. Se quiser voltar "
++                    "para a lista, é só falar com a gente.",
++                    "lista_espera_recusada")
++            # 2) Escolha depois do NÃO: remarcar ou cancelar.
++            if _pending and folded in ("remarcar", "cancelar"):
++                appt = conn.execute(
++                    "SELECT * FROM appointments WHERE id=? AND patient_id=? "
++                    "AND status IN ('agendado','confirmado')",
++                    (_pending.get("appointment_id"), patient["id"])).fetchone()
++                data.pop("_pending_appointment_action", None)
++                if not appt:
++                    return _finish_direct(
++                        "Esse agendamento já não está ativo por aqui. "
++                        "Se precisar, a equipe te ajuda.", "confirmacao_sem_agendamento")
++                if folded == "cancelar":
++                    conn.execute(
++                        "UPDATE appointments SET status='cancelado',patient_response='nao',"
++                        "updated_at=? WHERE id=?", (ts, appt["id"]))
++                    _sync_appointment_session_count(conn, appt["id"])
++                    cancel_appointment_messages(conn, appt["id"])
++                    offer_waitlist_for_slot(conn, dict(appt))
++                    return _finish_direct(
++                        f"Cancelado o horário de {format_dt_br(appt['starts_at'])}. "
++                        "Quando quiser marcar de novo, é só chamar.",
++                        "agendamento_cancelado_whatsapp", appointment_id=appt["id"])
++                data["_reschedule_appointment_id"] = appt["id"]
++                if appt["service_id"]:
++                    svc = conn.execute("SELECT name FROM services WHERE id=?",
++                                       (appt["service_id"],)).fetchone()
++                    data["service_id"] = appt["service_id"]
++                    data["service_name"] = svc["name"] if svc else ""
++                data["name"] = patient["name"]
++                return _finish_direct(
++                    "Sem problema, vamos remarcar. Seu horário atual fica guardado "
++                    "até escolhermos o novo. Qual dia e período você prefere?",
++                    "remarcar_whatsapp", new_stage="preferencia",
++                    appointment_id=appt["id"])
++            # 3) SIM/NÃO de confirmação: só agendamento próximo com
++            # confirmação ou lembrete já enviado, fora de triagem ativa.
++            if stage not in ("nome", "nascimento", "cpf", "interesse", "servico",
++                             "preferencia", "horario", "confirmacao"):
++                appt = conn.execute(
++                    "SELECT a.* FROM appointments a WHERE a.patient_id=? "
++                    "AND a.status IN ('agendado','confirmado') AND a.starts_at>? "
++                    "AND a.starts_at<=? AND EXISTS (SELECT 1 FROM message_queue q "
++                    "WHERE q.appointment_id=a.id AND q.channel='whatsapp' "
++                    "AND q.template_key IN ('confirmacao_agendamento','lembrete_24h','lembrete_2h') "
++                    "AND q.status='enviado') ORDER BY a.starts_at LIMIT 1",
++                    (patient["id"], ts,
++                     (now_dt() + timedelta(days=7)).isoformat(timespec="seconds"))).fetchone()
++                if appt and _sim:
++                    if appt["status"] != "confirmado" or not appt["patient_confirmed_at"]:
++                        conn.execute(
++                            "UPDATE appointments SET status='confirmado',"
++                            "patient_confirmed_at=?,patient_response='sim',updated_at=? WHERE id=?",
++                            (ts, ts, appt["id"]))
++                    return _finish_direct(
++                        f"Perfeito, presença confirmada para "
++                        f"{format_dt_br(appt['starts_at'])}. Até lá!",
++                        "agendamento_confirmado_whatsapp", appointment_id=appt["id"])
++                if appt and _nao:
++                    data["_pending_appointment_action"] = {"appointment_id": appt["id"]}
++                    return _finish_direct(
++                        f"Entendi, você não consegue vir em "
++                        f"{format_dt_br(appt['starts_at'])}. Quer REMARCAR para outro "
++                        "dia ou CANCELAR esse horário? Responda REMARCAR ou CANCELAR.",
++                        "agendamento_nao_whatsapp", appointment_id=appt["id"])
++
+         # Lead aberto do mesmo telefone é reutilizado; agendado/perdido gera novo ciclo.
+         lead = None
+         if conv["lead_id"]:
+@@ -2037,6 +2327,18 @@
+                  ts, ts))
+             appointment_id = cur.lastrowid
+             enqueue_appointment_messages(conn, appointment_id)
++            _old_id = data.pop("_reschedule_appointment_id", None)
++            if _old_id:
++                _old = conn.execute(
++                    "SELECT * FROM appointments WHERE id=? AND patient_id=? "
++                    "AND status IN ('agendado','confirmado')", (_old_id, patient_id)).fetchone()
++                if _old:
++                    conn.execute(
++                        "UPDATE appointments SET status='cancelado',patient_response='remarcado',"
++                        "updated_at=? WHERE id=?", (ts, _old["id"]))
++                    _sync_appointment_session_count(conn, _old["id"])
++                    cancel_appointment_messages(conn, _old["id"])
++                    offer_waitlist_for_slot(conn, dict(_old))
+             try:
+                 digits = re.sub(r"\D", "", phone)
+                 masked_phone = (f"({digits[2:4]}) {digits[4]}****-{digits[-4:]}"
+@@ -2093,7 +2395,8 @@
+     source = _clean_text(payload.get("source") or payload.get("template_key"), 80)
+     automated = bool(payload.get("automated")) or source in (
+         "triagem_whatsapp", "confirmacao_agendamento", "lembrete_24h", "lembrete_2h",
+-        "aniversario", "cobranca", "reativacao", "aviso_interno", "teste", "sistema")
++        "aniversario", "cobranca", "reativacao", "aviso_interno", "teste", "sistema",
++        "lista_espera")
+     if not message_id:
+         raise ApiError(400, "message_id obrigatório.")
+     conn.execute("BEGIN IMMEDIATE")
+@@ -2383,6 +2686,17 @@
+     "leads": {"table": "leads", "label": "Lead", "search": ["name", "phone", "email", "interest"],
+         "fields": {"name": "str", "phone": "str", "email": "str", "source": "str", "interest": "str", "answers": "json:answers_json", "summary": "str", "priority": "str", "status": "str", "stage": "str", "consent_status": "str", "human_takeover": "bool", "human_takeover_reason": "str", "human_takeover_at": "datetime", "last_interaction_at": "datetime", "patient_id": "int", "appointment_id": "int"},
+         "required": ["name"], "enums": {"priority": {"baixa", "media", "alta"}, "status": {"novo", "em_triagem", "qualificado", "agendado", "perdido"}}},
++    "waitlist": {
++        "table": "waitlist_entries", "label": "Lista de espera",
++        "search": ["notes", "status", "period"],
++        "fields": {"patient_id": "int", "service_id": "int", "professional_id": "int",
++                   "period": "str", "preferred_from": "date", "preferred_to": "date",
++                   "notes": "str", "status": "str"},
++        "required": ["patient_id"],
++        "enums": {"period": {"qualquer", "manha", "tarde", "noite"},
++                  "status": {"aguardando", "chamado", "aceito", "recusado", "cancelado", "expirado"}},
++        "order": "CASE status WHEN 'chamado' THEN 0 WHEN 'aguardando' THEN 1 ELSE 2 END, created_at ASC",
++    },
+     "audit-log": {
+         "table": "audit_log", "label": "Registro de auditoria", "search": ["action", "entity"],
+         "fields": {}, "required": [], "readonly_create": True, "readonly": True,
+@@ -2468,6 +2782,13 @@
+         data["steps"] = data.get("content", "")
+     if data and entity_key == "anamnesis/forms":
+         data["questions"] = data.get("fields", [])
++    if entity_key == "waitlist" and data:
++        for field, table, label in (("patient_id", "patients", "patient_name"),
++                                    ("service_id", "services", "service_name"),
++                                    ("professional_id", "professionals", "professional_name")):
++            if data.get(field):
++                found = conn.execute(f"SELECT name FROM {table} WHERE id=?", (data[field],)).fetchone()
++                data[label] = found["name"] if found else ""
+     if entity_key == "appointments" and data:
+         for field, table, label in (("patient_id", "patients", "patient_name"),
+                                     ("service_id", "services", "service_name"),
+@@ -2774,7 +3095,7 @@
+             "orders": "comandas", "products": "estoque", "stock-movements": "estoque", "partners": "parceiros",
+             "leads": "leads", "automations": "automacoes", "message-queue": "automacoes",
+             "users": "usuarios", "audit-log": "auditoria", "services": "agenda", "professionals": "agenda",
+-            "public-booking-requests": "leads", "schedule-blocks": "agenda"}.get(entity_key, "agenda")
++            "public-booking-requests": "leads", "schedule-blocks": "agenda", "waitlist": "agenda"}.get(entity_key, "agenda")
+     if not perms.get(area):
+         return False
+     if method == "DELETE":
+@@ -3586,6 +3907,9 @@
+         if entity_key == "users":
+             perms = payload.get("permissions") if isinstance(payload.get("permissions"), dict) else default_permissions(cleaned.get("role", "recepcao"))
+             cleaned["permissions_json"] = json.dumps(perms, ensure_ascii=False)
++        if entity_key == "waitlist":
++            cleaned.setdefault("status", "aguardando")
++            cleaned.setdefault("period", "qualquer")
+         if entity_key == "leads":
+             answers = payload.get("answers") or {}
+             if not cleaned.get("summary"):
+@@ -3701,6 +4025,11 @@
+                 before["reminders_enabled"] if "reminders_enabled" in before.keys() else 1)
+             if new_status in ("cancelado", "concluido", "faltou") or not reminders_on:
+                 cancel_appointment_messages(conn, item_id)
++                if new_status == "cancelado" and before["status"] != "cancelado":
++                    offer_waitlist_for_slot(conn, dict(before))
++                elif ("starts_at" in cleaned and cleaned["starts_at"] != before["starts_at"]
++                        and new_status not in ("cancelado", "concluido", "faltou")):
++                    offer_waitlist_for_slot(conn, dict(before))
+             elif (before["status"] == "cancelado"
+                   or ("starts_at" in cleaned
+                       and cleaned["starts_at"] != before["starts_at"])
+@@ -3717,6 +4046,8 @@
+                 # inclui a data, então a mesma marcação não duplica.
+                 cancel_appointment_messages(conn, item_id)
+                 enqueue_appointment_messages(conn, item_id)
++                if "starts_at" in cleaned and cleaned["starts_at"] != before["starts_at"]:
++                    offer_waitlist_for_slot(conn, dict(before))
+         audit(conn, user["id"], "atualizar", cfg["table"], item_id,
+               {"fields": sorted(cleaned)}, self.client_ip())
+         conn.commit()
+@@ -3752,6 +4083,7 @@
+             conn.execute("UPDATE appointments SET status='cancelado' WHERE id=?", (item_id,))
+             _sync_appointment_session_count(conn, item_id)
+             cancel_appointment_messages(conn, item_id)
++            offer_waitlist_for_slot(conn, dict(row))
+         conn.execute(f"DELETE FROM {cfg['table']} WHERE id=?", (item_id,))
+         audit(conn, user["id"], "excluir", cfg["table"], item_id, {}, self.client_ip())
+         conn.commit()
+@@ -3769,6 +4101,8 @@
+                 (now_iso(), item_id))
+             _sync_appointment_session_count(conn, item_id)
+             cancel_appointment_messages(conn, item_id)
++            if row["status"] != "cancelado":
++                offer_waitlist_for_slot(conn, dict(row))
+             audit(conn, user["id"], "cancelar", "appointments", item_id, {},
+                   self.client_ip())
+             conn.commit()
+--- a/worker.py
++++ b/worker.py
+@@ -114,6 +114,8 @@
+ def generate_messages(conn):
+     """Gera lembretes, aniversario, cobranca e reativacao (com deduplicacao)."""
+     generated = 0
++    # Oferta de encaixe vencida volta para a fila e chama o próximo.
++    agenda.expire_waitlist_offers(conn)
+     current = agenda.now_dt()
+     today = current.date()
+     clinic = agenda.clinic_name(conn)
+--- a/static/app.js
++++ b/static/app.js
+@@ -19,7 +19,7 @@
+     protocols: [],
+     anamnesisForms: [],
+     anamnesisResponses: [],
+-    queue: [], orders: [], products: [], partners: [], leads: [], plans: [], subscriptions: [], users: []
++    queue: [], orders: [], products: [], partners: [], leads: [], plans: [], subscriptions: [], users: [], waitlist: []
+   },
+   automationsRaw: null,
+   settingsRaw: null,
+@@ -29,6 +29,7 @@
+ const VIEW_META = {
+   overview: ["Visão geral", "Resumo do dia e atalhos rápidos da clínica."],
+   agenda: ["Agenda", "Consultas do dia, com criação, edição e cancelamento."],
++  waitlist: ["Lista de espera", "Quem aguarda encaixe quando um horário cancela."],
+   patients: ["Pacientes", "Busca, cadastro e ficha completa de cada paciente."],
+   financial: ["Financeiro", "Lançamentos, receitas, despesas e totais do período."],
+   anamnesis: ["Anamnese", "Formulários de avaliação e respostas dos pacientes."],
+@@ -171,7 +172,7 @@
+   atrasado: "Atrasado",
+   enviado: "Enviado",
+   erro: "Falhou",
+-  aguardando_configuracao: "Aguardando configuração",
++  aguardando_configuracao: "Aguardando configuração", aguardando: "Aguardando", chamado: "Chamado para encaixe", aceito: "Aceito", recusado: "Recusado",
+   ativo: "Ativo",
+   inativo: "Inativo",
+   expirado: "Expirado",
+@@ -477,7 +478,7 @@
+   closeSidebar();
+   const loaders = {
+     overview: loadOverview,
+-    agenda: loadAgenda,
++    agenda: loadAgenda, waitlist: loadWaitlist,
+     patients: loadPatients,
+     financial: loadFinancial,
+     anamnesis: loadAnamnesis,
+@@ -2498,6 +2499,52 @@
+     if(selected) form.elements.unit_price.value=selected.price||0;
+   });
+ }
++async function loadWaitlist() {
++  const box = $("#waitlist-content"); box.innerHTML = loadingHTML("Carregando lista de espera...");
++  try {
++    await ensureLookups();
++    await fetchList("waitlist", "/api/waitlist");
++    const periodLabels = { qualquer: "Qualquer período", manha: "Manhã", tarde: "Tarde", noite: "Noite" };
++    const rows = state.cache.waitlist.map((w) => {
++      const pref = [periodLabels[w.period] || w.period,
++        w.preferred_from ? "de " + fmtDate(w.preferred_from) : "",
++        w.preferred_to ? "até " + fmtDate(w.preferred_to) : ""].filter(Boolean).join(" ");
++      const offer = w.status === "chamado" && w.offered_starts_at
++        ? '<span class="cell-sub">Encaixe oferecido: ' + esc(fmtDateTime(w.offered_starts_at)) + "</span>" : "";
++      const actions = ["aguardando", "chamado"].includes(w.status)
++        ? '<button class="btn btn-ghost btn-sm" data-waitlist-cancel="' + w.id + '">Sair da lista</button>' : "";
++      return "<tr><td>" + mainSub(w.patient_name || nameOf(state.cache.patients, w.patient_id), w.notes || "") +
++        "</td><td>" + esc(w.service_name || nameOf(state.cache.services, w.service_id) || "Qualquer serviço") +
++        "</td><td>" + esc(pref) + "</td><td>" + statusBadge(w.status) + offer +
++        '</td><td class="cell-actions">' + actions + "</td></tr>";
++    }).join("");
++    box.innerHTML = '<div class="toolbar card"><p class="toolbar-note">Quando um horário cancela, a próxima pessoa compatível recebe o encaixe no WhatsApp e responde SIM ou NÃO.</p>' +
++      '<button class="btn btn-primary" id="new-waitlist">Adicionar à lista</button></div>' +
++      (rows ? simpleTable(["Paciente", "Serviço", "Preferência", "Situação", ""], rows)
++            : emptyHTML("Lista vazia", "Adicione quem aguarda um encaixe.", ""));
++    $("#new-waitlist", box).addEventListener("click", openWaitlistForm);
++    $$("[data-waitlist-cancel]", box).forEach((b) => b.addEventListener("click", async () => {
++      await api("/api/waitlist/" + b.dataset.waitlistCancel, { method: "PUT", body: { status: "cancelado" } });
++      toast("Removido da lista de espera", ""); loadWaitlist();
++    }));
++  } catch (e) { box.innerHTML = errorHTML(e); }
++}
++async function openWaitlistForm() {
++  await ensureLookups();
++  openFormModal({ title: "Adicionar à lista de espera", wide: true, fields: [
++    { name: "patient_id", label: "Paciente", type: "select", idValue: true, required: true, options: selectOptions(state.cache.patients, "Selecione o paciente") },
++    { name: "service_id", label: "Serviço", type: "select", idValue: true, options: selectOptions(state.cache.services, "Qualquer serviço") },
++    { name: "period", label: "Período", type: "select", options: [
++      { value: "qualquer", label: "Qualquer período" }, { value: "manha", label: "Manhã" },
++      { value: "tarde", label: "Tarde" }, { value: "noite", label: "Noite" }] },
++    { name: "preferred_from", label: "A partir de", type: "date" },
++    { name: "preferred_to", label: "Até", type: "date" },
++    { name: "notes", label: "Observação", full: true }
++  ], values: { period: "qualquer" }, onSubmit: async (d) => {
++    await api("/api/waitlist", { method: "POST", body: d });
++    toast("Adicionado à lista de espera", ""); loadWaitlist();
++  } });
++}
+ async function loadInventory() {
+   const box=$("#inventory-content"); box.innerHTML=loadingHTML("Carregando estoque...");
+   try { await fetchList("products","/api/products");
+--- a/static/index.html
++++ b/static/index.html
+@@ -56,6 +56,7 @@
+     <nav class="nav" aria-label="Navegação principal">
+       <button class="nav-item" data-view="overview"><span class="nav-icon" aria-hidden="true">◉</span>Visão geral</button>
+       <button class="nav-item" data-view="agenda"><span class="nav-icon" aria-hidden="true">▦</span>Agenda</button>
++      <button class="nav-item" data-view="waitlist"><span class="nav-icon" aria-hidden="true">◷</span>Lista de espera</button>
+       <button class="nav-item" data-view="patients"><span class="nav-icon" aria-hidden="true">☰</span>Pacientes</button>
+       <button class="nav-item" data-view="financial"><span class="nav-icon" aria-hidden="true">R$</span>Financeiro</button>
+       <button class="nav-item" data-view="anamnesis"><span class="nav-icon" aria-hidden="true">✎</span>Anamnese</button>
+@@ -123,6 +124,8 @@
+       <div id="public-requests"></div>
+     </section>
+ 
++    <section class="view" id="view-waitlist" hidden><div id="waitlist-content"></div></section>
++
+     <!-- Pacientes -->
+     <section class="view" id="view-patients" hidden>
+       <div class="toolbar card">
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -594,3 +594,99 @@
+         self.assertEqual(status, 201, data)
+         self.assertFalse(data["item"]["reminders_enabled"])
+         self.assertEqual(data["queued_messages"], 0)
++
++    def test_29_confirmacao_sim_nao_e_lista_de_espera(self):
++        self.login()
++        starts = (agenda.now_dt() + timedelta(days=2)).replace(
++            hour=10, minute=0, second=0, microsecond=0)
++        def make_patient(name, phone):
++            _, data, _ = self.request("POST", "/api/patients", {
++                "name": name, "phone": phone, "consent_whatsapp": True})
++            return data["item"]["id"]
++        def inbound(phone, text, mid):
++            conn = agenda.connect(self.db_path)
++            try:
++                return agenda.process_whatsapp_inbound(
++                    conn, {"message_id": mid, "phone": phone, "text": text})
++            finally:
++                conn.close()
++        def appt_status(appt_id):
++            conn = agenda.connect(self.db_path)
++            try:
++                return dict(conn.execute(
++                    "SELECT * FROM appointments WHERE id=?", (appt_id,)).fetchone())
++            finally:
++                conn.close()
++        def mark_sent(appt_id):
++            conn = agenda.connect(self.db_path)
++            try:
++                conn.execute(
++                    "UPDATE message_queue SET status='enviado' WHERE appointment_id=? "
++                    "AND template_key='lembrete_24h'", (appt_id,))
++                conn.commit()
++            finally:
++                conn.close()
++
++        # SIM confirma e repetir não duplica nem quebra.
++        p1 = make_patient("Paciente Confirma Teste", "5511999992222")
++        _, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": p1, "starts_at": starts.isoformat(timespec="seconds")})
++        a1 = data["item"]["id"]; mark_sent(a1)
++        result = inbound("5511999992222", "SIM", "t29-sim-1")
++        self.assertEqual(result["action"], "agendamento_confirmado_whatsapp")
++        self.assertEqual(appt_status(a1)["status"], "confirmado")
++        self.assertTrue(appt_status(a1)["patient_confirmed_at"])
++        dup = inbound("5511999992222", "SIM", "t29-sim-1")
++        self.assertTrue(dup["duplicate"])
++
++        # NÃO pede escolha; CANCELAR cancela e chama a lista de espera.
++        p2 = make_patient("Paciente Cancela Teste", "5511999993333")
++        p3 = make_patient("Paciente Espera Teste", "5511999994444")
++        p4 = make_patient("Paciente Espera Dois", "5511999995555")
++        slot = starts + timedelta(days=1)
++        _, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": p2, "starts_at": slot.isoformat(timespec="seconds")})
++        a2 = data["item"]["id"]; mark_sent(a2)
++        for pid in (p3, p4):
++            status, data, _ = self.request("POST", "/api/waitlist", {
++                "patient_id": pid, "period": "manha"})
++            self.assertEqual(status, 201, data)
++        result = inbound("5511999993333", "NÃO", "t29-nao-1")
++        self.assertEqual(result["action"], "agendamento_nao_whatsapp")
++        self.assertEqual(appt_status(a2)["status"], "agendado")  # ainda não cancelou
++        result = inbound("5511999993333", "CANCELAR", "t29-cancelar-1")
++        self.assertEqual(result["action"], "agendamento_cancelado_whatsapp")
++        self.assertEqual(appt_status(a2)["status"], "cancelado")
++        conn = agenda.connect(self.db_path)
++        try:
++            called = conn.execute(
++                "SELECT * FROM waitlist_entries WHERE status='chamado'").fetchall()
++            self.assertEqual(len(called), 1)  # só o primeiro da fila
++            self.assertEqual(called[0]["patient_id"], p3)
++            queued = conn.execute(
++                "SELECT COUNT(*) FROM message_queue WHERE template_key='lista_espera' "
++                "AND patient_id=?", (p3,)).fetchone()[0]
++            self.assertEqual(queued, 1)
++        finally:
++            conn.close()
++        # Primeiro recusa, segundo é chamado; SIM dele reserva o encaixe.
++        result = inbound("5511999994444", "NÃO", "t29-espera-nao")
++        self.assertEqual(result["action"], "lista_espera_recusada")
++        result = inbound("5511999995555", "SIM", "t29-espera-sim")
++        self.assertEqual(result["action"], "lista_espera_aceita")
++        booked = appt_status(result["appointment_id"])
++        self.assertEqual(booked["patient_id"], p4)
++        self.assertEqual(booked["status"], "confirmado")
++        self.assertEqual(booked["starts_at"], slot.isoformat(timespec="seconds"))
++
++        # NÃO + REMARCAR guarda o horário atual até escolher o novo.
++        p5 = make_patient("Paciente Remarca Teste", "5511999996666")
++        slot2 = starts + timedelta(days=2)
++        _, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": p5, "starts_at": slot2.isoformat(timespec="seconds")})
++        a5 = data["item"]["id"]; mark_sent(a5)
++        inbound("5511999996666", "não", "t29-nao-2")
++        result = inbound("5511999996666", "REMARCAR", "t29-remarcar-1")
++        self.assertEqual(result["action"], "remarcar_whatsapp")
++        self.assertEqual(result["stage"], "preferencia")
++        self.assertEqual(appt_status(a5)["status"], "agendado")
