@@ -48,7 +48,7 @@ export default function AlineMeloSaudeCapilarPreviewPage() {
       }}
     >
       <iframe
-        src="/previa/aline-melo-saude-capilar/index.html?v=20261229-masculino"
+        src="/previa/aline-melo-saude-capilar/index.html?v=20261229-antes-depois-novos"
         title="Aline Melo Saúde Capilar e Bem-Estar"
         loading="eager"
         referrerPolicy="strict-origin-when-cross-origin"
