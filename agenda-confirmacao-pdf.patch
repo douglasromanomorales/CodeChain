@@ -1,0 +1,283 @@
+diff --git a/app.py b/app.py
+index 3c92e33..8f1378c 100644
+--- a/app.py
++++ b/app.py
+@@ -920,13 +920,28 @@ def enqueue_appointment_messages(conn, appointment_id, kinds=None):
+         if template_key != "confirmacao_agendamento" and starts <= current:
+             continue
+         subject, body = appointment_message(conn, template_key, patient["name"], appt)
++        attachment = {}
++        if template_key == "confirmacao_agendamento":
++            # PDF bonito de confirmação anexado (WhatsApp e e-mail), sem preço:
++            # orçamento continua sendo documento separado, só quando montado.
++            try:
++                pdf = build_appointment_confirmation_pdf(conn, appt, patient)
++                attachment = {
++                    "attachment_filename": appointment_confirmation_filename(appt),
++                    "attachment_mime": "application/pdf",
++                    "attachment_data": base64.b64encode(pdf).decode("ascii"),
++                }
++                body += " Segue em anexo o PDF com os detalhes do seu agendamento."
++            except Exception:
++                attachment = {}
+         for channel, recipient in patient_channels(patient):
+             msg_id = enqueue_message(
+                 conn, patient_id=patient["id"], appointment_id=appt["id"],
+                 channel=channel, recipient=recipient, template_key=template_key,
+                 subject=subject if channel == "email" else "", body=body,
+                 scheduled_at=schedule[template_key],
+-                dedupe_key=appointment_dedupe_key(appt, template_key, channel))
++                dedupe_key=appointment_dedupe_key(appt, template_key, channel),
++                **attachment)
+             if msg_id:
+                 created.append(msg_id)
+     return created
+@@ -2027,6 +2042,194 @@ def build_quote_pdf(conn, quote):
+             f"startxref\n{xref}\n%%EOF\n").encode()
+     return bytes(out)
+ 
++
++CLINIC_MAPS_URL = ("https://www.google.com/maps/dir/?api=1&destination="
++                   "Av.+Presidente+Costa+e+Silva,+1012,+Boqueir%C3%A3o,+Praia+Grande,+SP")
++
++
++def appointment_confirmation_filename(appt):
++    starts = parse_dt(appt["starts_at"])
++    return f"confirmacao-agendamento-{starts:%Y%m%d-%H%M}.pdf"
++
++
++def build_appointment_confirmation_pdf(conn, appt, patient=None):
++    """PDF premium de confirmação do agendamento: logo, cores da clínica,
++    paciente, serviço, data/hora, endereço com mapa clicável e remarcação.
++    Sem preço (orçamento é documento separado)."""
++    if patient is None:
++        patient = conn.execute("SELECT * FROM patients WHERE id=?",
++                               (appt["patient_id"],)).fetchone()
++    service_name = ""
++    if appt["service_id"]:
++        row = conn.execute("SELECT name FROM services WHERE id=?",
++                           (appt["service_id"],)).fetchone()
++        service_name = row["name"] if row else ""
++    professional_name = ""
++    if "professional_id" in appt.keys() and appt["professional_id"]:
++        row = conn.execute("SELECT name FROM professionals WHERE id=?",
++                           (appt["professional_id"],)).fetchone()
++        professional_name = row["name"] if row else ""
++    session_label = ""
++    if "patient_package_id" in appt.keys() and appt["patient_package_id"] \
++            and appt["session_number"]:
++        row = conn.execute(
++            "SELECT pp.sessions_total,pk.name FROM patient_packages pp "
++            "LEFT JOIN packages pk ON pk.id=pp.package_id WHERE pp.id=?",
++            (appt["patient_package_id"],)).fetchone()
++        if row:
++            session_label = (f"{row['name'] or 'Pacote'} · sessão "
++                             f"{appt['session_number']} de {row['sessions_total']}")
++    starts = parse_dt(appt["starts_at"])
++    weekdays = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
++                "sexta-feira", "sábado", "domingo"]
++    date_label = f"{weekdays[starts.weekday()]}, {starts:%d/%m/%Y}"
++    time_label = f"{starts:%H:%M}"
++    whatsapp = get_setting(conn, "whatsapp_phone", CLINIC_WHATSAPP_DISPLAY) \
++        or CLINIC_WHATSAPP_DISPLAY
++
++    olive = (0.133, 0.188, 0.122)
++    gold = (0.851, 0.643, 0.361)
++    gold_light = (0.965, 0.851, 0.659)
++    cream = (0.965, 0.945, 0.906)
++    paper = (1.0, 0.992, 0.965)
++    ink = (0.16, 0.18, 0.14)
++    muted = (0.42, 0.44, 0.38)
++    line = (0.85, 0.80, 0.68)
++    ops = []
++
++    def rect(x, y, w, h, color):
++        ops.append(f"{color[0]} {color[1]} {color[2]} rg {x} {y} {w} {h} re f")
++
++    def text_width(s, size, bold=False):
++        factor = 0.56 if bold else 0.52
++        return sum(size * (0.30 if c in "iljtf.,:;| " else
++                           0.85 if c in "MW@%" else factor) for c in str(s))
++
++    def text(s, x, y, size=11, font="F1", color=ink, align="left", spacing=0):
++        s = str(s or "")
++        if align == "right":
++            x -= text_width(s, size, font in ("F2", "F4")) + spacing * len(s)
++        elif align == "center":
++            x -= (text_width(s, size, font in ("F2", "F4")) + spacing * len(s)) / 2
++        ops.append(f"BT /{font} {size} Tf {spacing} Tc "
++                   f"{color[0]} {color[1]} {color[2]} rg "
++                   f"{x:.1f} {y:.1f} Td ({_pdf_escape(s)}) Tj ET")
++
++    def wrap(s, size, max_w, bold=False):
++        words, rows, cur = str(s or "").split(), [], ""
++        for word in words:
++            trial = f"{cur} {word}".strip()
++            if cur and text_width(trial, size, bold) > max_w:
++                rows.append(cur); cur = word
++            else:
++                cur = trial
++        if cur:
++            rows.append(cur)
++        return rows or [""]
++
++    rect(0, 0, 595, 842, cream)
++    rect(0, 672, 595, 170, olive)
++    logo_w = 252
++    logo_h = logo_w * QUOTE_LOGO_SIZE[1] / QUOTE_LOGO_SIZE[0]
++    ops.append(f"q {logo_w} 0 0 {logo_h:.1f} {(595 - logo_w) / 2:.1f} "
++               f"{842 - 18 - logo_h:.1f} cm /Im1 Do Q")
++    rect(0, 668, 595, 4, gold)
++
++    text("AGENDAMENTO CONFIRMADO", 297.5, 628, 20, "F4", olive, "center", spacing=3)
++    first = _first_name(patient["name"]) if patient else ""
++    text(f"Obrigada pela confiança, {first}. Seu horário está reservado.",
++         297.5, 606, 11.5, "F3", muted, "center")
++    ops.append(f"{gold[0]} {gold[1]} {gold[2]} RG 1.2 w 247 592 m 348 592 l S")
++
++    # Cartão principal com data e hora em destaque.
++    rect(48, 430, 499, 138, paper)
++    ops.append(f"{line[0]} {line[1]} {line[2]} RG 0.8 w 48 430 499 138 re S")
++    rect(48, 430, 5, 138, gold)
++    text("PACIENTE", 70, 540, 8, "F2", gold, spacing=2)
++    text(patient["name"] if patient else "", 70, 518, 15, "F4", olive)
++    if service_name:
++        text("SERVIÇO", 70, 490, 8, "F2", gold, spacing=2)
++        y = 470
++        for row in wrap(service_name, 12, 270):
++            text(row, 70, y, 12, "F1", ink); y -= 16
++    extra = professional_name or session_label
++    if extra:
++        text(extra, 70, 448, 10.5, "F1", muted)
++    rect(372, 448, 157, 102, olive)
++    rect(372, 448, 157, 3, gold)
++    text("DATA", 450, 526, 8, "F2", gold_light, "center", spacing=2)
++    for i, row in enumerate(wrap(date_label, 11, 145, bold=True)):
++        text(row, 450, 508 - 14 * i, 11, "F2", paper, "center")
++    text(time_label, 450, 462, 26, "F2", paper, "center")
++
++    # Onde fica + como chegar (link clicável no PDF).
++    text("ONDE FICA", 48, 396, 9, "F2", gold, spacing=2)
++    y = 374
++    for row in wrap(CLINIC_ADDRESS, 12, 499):
++        text(row, 48, y, 12, "F1", ink); y -= 17
++    rect(48, y - 34, 190, 38, olive)
++    text("Como chegar  ›", 143, y - 21, 12, "F2", paper, "center")
++    maps_rect = (48, y - 34, 238, y + 4)
++    y -= 72
++
++    text("PARA O SEU ATENDIMENTO", 48, y, 9, "F2", gold, spacing=2)
++    y -= 22
++    notes = [
++        "Chegue com 10 minutos de antecedência para o seu atendimento.",
++        "Responda SIM no WhatsApp para confirmar sua presença.",
++        "Se precisar remarcar, avise com antecedência pelo WhatsApp da clínica.",
++    ]
++    for note in notes:
++        text("•", 52, y, 11, "F2", gold)
++        for row in wrap(note, 11, 470):
++            text(row, 68, y, 11, "F1", ink); y -= 16
++        y -= 4
++
++    text("Será um prazer cuidar de você.", 297.5, 128, 11, "F3", muted, "center")
++    rect(0, 0, 595, 86, olive)
++    rect(0, 86, 595, 3, gold)
++    text("ALINE MELO  ·  SAÚDE CAPILAR & BEM-ESTAR", 297.5, 58, 10, "F2",
++         gold_light, "center", spacing=1.5)
++    text(CLINIC_ADDRESS, 297.5, 40, 9.5, "F1", cream, "center")
++    text(f"WhatsApp {whatsapp}  ·  Segunda a sexta, das 10h às 18h",
++         297.5, 24, 9.5, "F1", cream, "center")
++
++    stream = "\n".join(ops).encode("cp1252", "replace")
++    logo = base64.b64decode(QUOTE_LOGO_JPEG_B64)
++    objects = [
++        b"<< /Type /Catalog /Pages 2 0 R >>",
++        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
++        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
++        b"/Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> "
++        b"/XObject << /Im1 8 0 R >> >> /Contents 9 0 R /Annots [10 0 R] >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /XObject /Subtype /Image /Width " + str(QUOTE_LOGO_SIZE[0]).encode() +
++        b" /Height " + str(QUOTE_LOGO_SIZE[1]).encode() +
++        b" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " +
++        str(len(logo)).encode() + b" >>\nstream\n" + logo + b"\nendstream",
++        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
++        (f"<< /Type /Annot /Subtype /Link /Rect [{maps_rect[0]} {maps_rect[1]} "
++         f"{maps_rect[2]} {maps_rect[3]}] /Border [0 0 0] "
++         f"/A << /S /URI /URI ({CLINIC_MAPS_URL}) >> >>").encode(),
++    ]
++    out = bytearray(b"%PDF-1.4\n")
++    offsets = []
++    for index, obj in enumerate(objects, start=1):
++        offsets.append(len(out))
++        out += f"{index} 0 obj\n".encode() + obj + b"\nendobj\n"
++    xref = len(out)
++    out += f"xref\n0 {len(objects) + 1}\n".encode()
++    out += b"0000000000 65535 f \n"
++    for offset in offsets:
++        out += f"{offset:010d} 00000 n \n".encode()
++    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
++            f"startxref\n{xref}\n%%EOF\n").encode()
++    return bytes(out)
++
++
+ def quote_whatsapp_body(conn, quote):
+     patient = conn.execute("SELECT name FROM patients WHERE id=?",
+                            (quote["patient_id"],)).fetchone()
+diff --git a/tests/test_app.py b/tests/test_app.py
+index 2da3538..84b1977 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -773,3 +773,49 @@ class AgendaUpgradeTestCase(AgendaTestCase):
+         self.assertTrue(with_doc)
+         self.assertEqual(with_doc[-1]["document"]["mimetype"], "application/pdf")
+         self.assertTrue(with_doc[-1]["document"]["base64"])
++
++    def test_31_confirmacao_agendamento_com_pdf_anexo_sem_preco(self):
++        self.login()
++        _, data, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Confirmacao Teste", "phone": "5511999998888",
++            "email": "confirmacao.teste@example.com",
++            "consent_whatsapp": True, "consent_email": True})
++        patient_id = data["item"]["id"]
++        starts = (agenda.now_dt() + timedelta(days=4)).replace(
++            hour=14, minute=30, second=0, microsecond=0)
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "service_id": self.service_id,
++            "starts_at": starts.isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        appt_id = data["item"]["id"]
++        conn = agenda.connect(self.db_path)
++        try:
++            rows = conn.execute(
++                "SELECT * FROM message_queue WHERE appointment_id=? ORDER BY id",
++                (appt_id,)).fetchall()
++            confirm = [r for r in rows if r["template_key"] == "confirmacao_agendamento"]
++            reminders = [r for r in rows if r["template_key"] != "confirmacao_agendamento"]
++            self.assertEqual(len(confirm), 2)  # WhatsApp + e-mail
++            for row in confirm:
++                self.assertEqual(row["attachment_mime"], "application/pdf")
++                self.assertTrue(row["attachment_filename"].startswith(
++                    "confirmacao-agendamento-"))
++                self.assertIn("PDF com os detalhes", row["body"])
++                pdf = __import__("base64").b64decode(row["attachment_data"])
++                self.assertTrue(pdf.startswith(b"%PDF"))
++                self.assertIn(b"AGENDAMENTO CONFIRMADO", pdf)
++                self.assertIn("Paciente Confirmacao Teste".encode("cp1252"), pdf)
++                self.assertIn(b"14:30", pdf)
++                self.assertIn(b"google.com/maps", pdf)
++                self.assertNotIn(b"R$", pdf)  # sem preço: orçamento é separado
++            for row in reminders:
++                self.assertFalse(row["attachment_data"])
++            # Reenfileirar a mesma marcação não duplica.
++            agenda.enqueue_appointment_messages(conn, appt_id)
++            conn.commit()
++            total = conn.execute(
++                "SELECT COUNT(*) c FROM message_queue WHERE appointment_id=?",
++                (appt_id,)).fetchone()["c"]
++            self.assertEqual(total, len(rows))
++        finally:
++            conn.close()
