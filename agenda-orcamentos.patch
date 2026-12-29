@@ -1,0 +1,960 @@
+diff --git a/app.py b/app.py
+index 4767394..6dd2c89 100644
+--- a/app.py
++++ b/app.py
+@@ -222,6 +222,9 @@ CREATE TABLE IF NOT EXISTS message_queue (
+     last_error TEXT NOT NULL DEFAULT '',
+     sent_at TEXT,
+     external_message_id TEXT NOT NULL DEFAULT '',
++    attachment_filename TEXT NOT NULL DEFAULT '',
++    attachment_mime TEXT NOT NULL DEFAULT '',
++    attachment_data TEXT NOT NULL DEFAULT '',
+     dedupe_key TEXT UNIQUE,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+@@ -289,6 +292,21 @@ CREATE TABLE IF NOT EXISTS stock_movements (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+     movement_type TEXT NOT NULL DEFAULT 'ajuste', quantity INTEGER NOT NULL DEFAULT 0,
+     reason TEXT NOT NULL DEFAULT '', created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
++CREATE TABLE IF NOT EXISTS quotes (
++    id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL REFERENCES patients(id),
++    status TEXT NOT NULL DEFAULT 'rascunho'
++        CHECK (status IN ('rascunho','enviado','aprovado','recusado','cancelado')),
++    subtotal_cents INTEGER NOT NULL DEFAULT 0, discount_cents INTEGER NOT NULL DEFAULT 0,
++    total_cents INTEGER NOT NULL DEFAULT 0, validity_days INTEGER NOT NULL DEFAULT 30,
++    valid_until TEXT, notes TEXT NOT NULL DEFAULT '', sent_at TEXT,
++    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
++    created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
++CREATE TABLE IF NOT EXISTS quote_items (
++    id INTEGER PRIMARY KEY AUTOINCREMENT, quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
++    description TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'servico',
++    quantity INTEGER NOT NULL DEFAULT 1, unit_price_cents INTEGER NOT NULL DEFAULT 0,
++    total_cents INTEGER NOT NULL DEFAULT 0, service_id INTEGER, package_id INTEGER,
++    product_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS partners (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, partner_type TEXT NOT NULL DEFAULT '',
+     neighborhood TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+@@ -565,6 +583,9 @@ def init_db(db_path=None):
+         queue_cols = {row[1] for row in conn.execute("PRAGMA table_info(message_queue)")}
+         if "external_message_id" not in queue_cols:
+             conn.execute("ALTER TABLE message_queue ADD COLUMN external_message_id TEXT NOT NULL DEFAULT ''")
++        for col in ("attachment_filename", "attachment_mime", "attachment_data"):
++            if col not in queue_cols:
++                conn.execute(f"ALTER TABLE message_queue ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+         _activate_catalog_once(conn)
+         old_greetings = (
+             "Olá! Que bom falar com você. Sou da equipe de {clinica} e posso te ajudar a agendar ou tirar uma dúvida por aqui.",
+@@ -730,7 +751,7 @@ def smtp_state():
+             "reply_to": os.environ.get("SMTP_REPLY_TO", "alinesaudecapilar013@gmail.com")}
+ 
+ def default_permissions(role):
+-    all_keys = ["agenda", "pacientes", "financeiro", "anamnese", "pacotes", "planos", "comandas", "estoque", "parceiros", "leads", "relatorios", "automacoes", "usuarios", "ajustes", "auditoria"]
++    all_keys = ["agenda", "pacientes", "financeiro", "anamnese", "pacotes", "planos", "comandas", "orcamentos", "estoque", "parceiros", "leads", "relatorios", "automacoes", "usuarios", "ajustes", "auditoria"]
+     if role == "admin":
+         return {k: True for k in all_keys}
+     if role == "recepcao":
+@@ -767,7 +788,8 @@ def automation_config(conn, key):
+ 
+ # ---------------------------------------------------------------- mensagens
+ def enqueue_message(conn, *, patient_id, channel, recipient, template_key, body,
+-                    scheduled_at, appointment_id=None, subject="", dedupe_key=None):
++                    scheduled_at, appointment_id=None, subject="", dedupe_key=None,
++                    attachment_filename="", attachment_mime="", attachment_data=""):
+     """Enfileira (ou reativa, se cancelada) uma mensagem. Retorna o id ou None."""
+     if not recipient or not body:
+         return None
+@@ -782,15 +804,19 @@ def enqueue_message(conn, *, patient_id, channel, recipient, template_key, body,
+             if existing["status"] in ("cancelado", "erro"):
+                 conn.execute(
+                     "UPDATE message_queue SET status='pendente', scheduled_at=?, body=?,"
+-                    " subject=?, recipient=?, last_error='', updated_at=? WHERE id=?",
+-                    (scheduled, body, subject, recipient, ts, existing["id"]))
++                    " subject=?, recipient=?, attachment_filename=?, attachment_mime=?,"
++                    " attachment_data=?, last_error='', updated_at=? WHERE id=?",
++                    (scheduled, body, subject, recipient, attachment_filename,
++                     attachment_mime, attachment_data, ts, existing["id"]))
+             return existing["id"]
+     cur = conn.execute(
+         "INSERT INTO message_queue (patient_id,appointment_id,channel,recipient,"
+         "template_key,subject,body,scheduled_at,status,attempts,last_error,dedupe_key,"
+-        "created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'pendente',0,'',?,?,?)",
++        "attachment_filename,attachment_mime,attachment_data,created_at,updated_at)"
++        " VALUES (?,?,?,?,?,?,?,?,'pendente',0,'',?,?,?,?,?,?)",
+         (patient_id, appointment_id, channel, recipient, template_key, subject, body,
+-         scheduled, dedupe_key, ts, ts))
++         scheduled, dedupe_key, attachment_filename, attachment_mime,
++         attachment_data, ts, ts))
+     return cur.lastrowid
+ 
+ 
+@@ -1488,6 +1514,120 @@ def _money(cents):
+     return f"R$ {int(cents or 0) / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+ 
+ 
++# ---------------------------------------------------------------- orçamentos
++def quote_code(quote):
++    created = str(quote["created_at"] or "")[:10].replace("-", "")
++    return f"{created}-{quote['id']:04d}" if created else str(quote["id"])
++
++
++def _pdf_escape(text):
++    return str(text or "").replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
++
++
++def build_quote_pdf(conn, quote):
++    """PDF simples (biblioteca padrão) com o resumo do orçamento."""
++    patient = conn.execute("SELECT name,phone FROM patients WHERE id=?",
++                           (quote["patient_id"],)).fetchone()
++    items = conn.execute("SELECT * FROM quote_items WHERE quote_id=? ORDER BY id",
++                         (quote["id"],)).fetchall()
++    clinic = clinic_name(conn) or "Clínica"
++    code = quote_code(quote)
++    created_br = format_dt_br(quote["created_at"])[:10]
++    valid_br = ""
++    if quote["valid_until"]:
++        parts = str(quote["valid_until"])[:10].split("-")
++        if len(parts) == 3:
++            valid_br = f"{parts[2]}/{parts[1]}/{parts[0]}"
++    lines = [(clinic, 16, True), ("Orçamento #" + code, 13, True), ("", 11, False),
++             (f"Paciente: {patient['name'] if patient else ''}", 11, False),
++             (f"Emitido em: {created_br}", 11, False)]
++    if valid_br:
++        lines.append((f"Válido até: {valid_br}", 11, False))
++    lines.append(("", 11, False))
++    lines.append(("Itens", 12, True))
++    for item in items:
++        lines.append((f"{item['quantity']}x {item['description']}", 11, False))
++        lines.append((f"    {_money(item['unit_price_cents'])} cada  =  {_money(item['total_cents'])}", 11, False))
++    lines.append(("", 11, False))
++    lines.append((f"Subtotal: {_money(quote['subtotal_cents'])}", 11, False))
++    if quote["discount_cents"]:
++        lines.append((f"Desconto: -{_money(quote['discount_cents'])}", 11, False))
++    lines.append((f"Total: {_money(quote['total_cents'])}", 13, True))
++    if quote["notes"]:
++        lines.append(("", 11, False))
++        lines.append(("Observações", 12, True))
++        for chunk in str(quote["notes"]).splitlines():
++            while len(chunk) > 88:
++                lines.append((chunk[:88], 11, False)); chunk = chunk[88:]
++            lines.append((chunk, 11, False))
++    content = []
++    y = 800
++    for text, size, bold in lines:
++        if y < 60:
++            break
++        font = "F2" if bold else "F1"
++        content.append(f"BT /{font} {size} Tf 56 {y} Td ({_pdf_escape(text)}) Tj ET")
++        y -= size + 7
++    stream = "\n".join(content).encode("cp1252", "replace")
++    objects = [
++        b"<< /Type /Catalog /Pages 2 0 R >>",
++        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
++        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
++        b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
++        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
++    ]
++    out = bytearray(b"%PDF-1.4\n")
++    offsets = []
++    for index, obj in enumerate(objects, start=1):
++        offsets.append(len(out))
++        out += f"{index} 0 obj\n".encode() + obj + b"\nendobj\n"
++    xref = len(out)
++    out += f"xref\n0 {len(objects) + 1}\n".encode()
++    out += b"0000000000 65535 f \n"
++    for offset in offsets:
++        out += f"{offset:010d} 00000 n \n".encode()
++    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
++            f"startxref\n{xref}\n%%EOF\n").encode()
++    return bytes(out)
++
++
++def quote_whatsapp_body(conn, quote):
++    patient = conn.execute("SELECT name FROM patients WHERE id=?",
++                           (quote["patient_id"],)).fetchone()
++    first = _first_name(patient["name"]) if patient else ""
++    valid_br = ""
++    if quote["valid_until"]:
++        parts = str(quote["valid_until"])[:10].split("-")
++        if len(parts) == 3:
++            valid_br = f", válido até {parts[2]}/{parts[1]}/{parts[0]}"
++    return (f"Olá, {first}! Conforme solicitado, segue em anexo o seu orçamento "
++            f"#{quote_code(quote)}, no valor de {_money(quote['total_cents'])}{valid_br}. "
++            "Qualquer dúvida, é só responder esta mensagem.")
++
++
++def enqueue_quote_whatsapp(conn, quote):
++    """Enfileira o PDF do orçamento para o WhatsApp do paciente. Retorna id da fila."""
++    patient = conn.execute("SELECT * FROM patients WHERE id=?",
++                           (quote["patient_id"],)).fetchone()
++    if not patient or not (patient["phone"] or "").strip():
++        raise ApiError(400, "Paciente sem telefone cadastrado para enviar o orçamento.")
++    pdf = build_quote_pdf(conn, quote)
++    filename = f"orcamento-{quote_code(quote)}.pdf"
++    queue_id = enqueue_message(
++        conn, patient_id=patient["id"], channel="whatsapp",
++        recipient=patient["phone"], template_key="orcamento",
++        body=quote_whatsapp_body(conn, quote), scheduled_at=now_iso(),
++        subject=f"Orçamento #{quote_code(quote)}",
++        dedupe_key=f"quote:{quote['id']}:whatsapp:{now_iso()}",
++        attachment_filename=filename, attachment_mime="application/pdf",
++        attachment_data=base64.b64encode(pdf).decode("ascii"))
++    conn.execute("UPDATE quotes SET status='enviado', sent_at=?, updated_at=? WHERE id=?",
++                 (now_iso(), now_iso(), quote["id"]))
++    return queue_id
++
++
+ def _service_line(index, service):
+     duration = int(service["duration_minutes"] or 60)
+     price = _money(service["price_cents"]) if service["price_cents"] else "valor a confirmar"
+@@ -2675,6 +2815,12 @@ ENTITIES = {
+     "orders": {"table": "orders", "label": "Comanda", "search": ["status", "notes"],
+         "fields": {"patient_id": "int", "appointment_id": "int", "status": "str", "discount_cents": "int", "payment_method": "str", "installments": "int", "notes": "str"},
+         "required": [], "enums": {"status": {"aberta", "fechada", "cancelada"}}, "order": "id DESC"},
++    "quotes": {"table": "quotes", "label": "Orçamento", "search": ["status", "notes"],
++        "fields": {"patient_id": "int", "status": "str", "discount_cents": "int",
++                   "validity_days": "int", "valid_until": "date", "notes": "str"},
++        "required": ["patient_id"], "readonly_create": True,
++        "enums": {"status": {"rascunho", "enviado", "aprovado", "recusado", "cancelado"}},
++        "order": "id DESC"},
+     "products": {"table": "products", "label": "Produto", "search": ["name", "sku", "category"],
+         "fields": {"name": "str", "sku": "str", "category": "str", "quantity": "int", "min_quantity": "int", "cost_cents": "int", "price_cents": "int", "active": "bool"}, "required": ["name"]},
+     "stock-movements": {"table": "stock_movements", "label": "Movimentação de estoque", "search": ["reason"],
+@@ -2770,6 +2916,18 @@ def output_item(conn, entity_key, row):
+     data = serialize(row)
+     if data and entity_key == "users":
+         data["permissions"] = user_permissions(row)
++    if data and entity_key == "quotes":
++        data["items"] = [serialize(r) for r in conn.execute(
++            "SELECT * FROM quote_items WHERE quote_id=? ORDER BY id", (data["id"],)).fetchall()]
++        patient = conn.execute("SELECT name,phone FROM patients WHERE id=?",
++                               (data["patient_id"],)).fetchone()
++        data["patient_name"] = patient["name"] if patient else ""
++        data["patient_phone"] = patient["phone"] if patient else ""
++        created = str(data.get("created_at") or "")[:10].replace("-", "")
++        data["code"] = f"{created}-{data['id']:04d}" if created else str(data["id"])
++        if data.get("valid_until") and data.get("status") in ("rascunho", "enviado") \
++                and str(data["valid_until"])[:10] < now_dt().date().isoformat():
++            data["expired"] = True
+     if data and entity_key == "orders":
+         data["items"] = [serialize(r) for r in conn.execute("SELECT * FROM order_items WHERE order_id=? ORDER BY id", (data["id"],)).fetchall()]
+     if data and entity_key == "leads":
+@@ -3008,6 +3166,7 @@ def check_references(conn, entity_key, cleaned):
+         "professionals": [("user_id", "users")],
+         "subscriptions": [("patient_id", "patients"), ("plan_id", "plans")],
+         "orders": [("patient_id", "patients"), ("appointment_id", "appointments")],
++        "quotes": [("patient_id", "patients")],
+         "stock-movements": [("product_id", "products")],
+         "schedule-blocks": [("professional_id", "professionals")],
+     }.get(entity_key, [])
+@@ -3092,7 +3251,7 @@ def can_access(user, method, entity_key):
+     area = {"patients": "pacientes", "appointments": "agenda", "financial-entries": "financeiro",
+             "anamnesis/forms": "anamnese", "anamnesis/responses": "anamnese", "packages": "pacotes",
+             "patient-packages": "pacotes", "protocols": "pacotes", "plans": "planos", "subscriptions": "planos",
+-            "orders": "comandas", "products": "estoque", "stock-movements": "estoque", "partners": "parceiros",
++            "orders": "comandas", "quotes": "orcamentos", "products": "estoque", "stock-movements": "estoque", "partners": "parceiros",
+             "leads": "leads", "automations": "automacoes", "message-queue": "automacoes",
+             "users": "usuarios", "audit-log": "auditoria", "services": "agenda", "professionals": "agenda",
+             "public-booking-requests": "leads", "schedule-blocks": "agenda", "waitlist": "agenda"}.get(entity_key, "agenda")
+@@ -3272,6 +3431,11 @@ class Handler(BaseHTTPRequestHandler):
+                 return self.send_json(200, {"items": items})
+             if path == "/api/package-sales" and self.command == "POST":
+                 return self.package_sale(conn, user)
++            if path == "/api/quotes" and self.command == "POST":
++                return self.quote_create(conn, user)
++            quote_pdf = re.fullmatch(r"/api/quotes/(\d+)/pdf", path)
++            if quote_pdf and self.command == "GET":
++                return self.quote_pdf(conn, user, int(quote_pdf.group(1)))
+             if path == "/api/overview" and self.command == "GET":
+                 return self.send_json(200, {"overview": overview(conn)})
+             if path == "/api/settings":
+@@ -3753,6 +3917,128 @@ class Handler(BaseHTTPRequestHandler):
+         entries = [output_item(conn, "financial-entries", conn.execute("SELECT * FROM financial_entries WHERE id=?", (entry_id,)).fetchone()) for entry_id in entry_ids]
+         return self.send_json(201, {"patient_package": patient_package, "order": order, "financial_entries": entries})
+ 
++
++    def quote_create(self, conn, user):
++        """Novo orçamento: paciente + itens (pacote/serviço/produto/livre) + desconto + validade."""
++        if not can_access(user, "POST", "quotes"):
++            raise ApiError(403, "Sem permissão para criar orçamento.")
++        payload = self.read_json()
++        def as_int(name, default=0):
++            try:
++                return int(payload.get(name) or default)
++            except (TypeError, ValueError):
++                raise ApiError(400, "Dados do orçamento inválidos.")
++        def money_cents(raw, default=None):
++            if raw in (None, ""):
++                return default
++            try:
++                return int(round(float(str(raw).replace(".", "").replace(",", ".")
++                                       if isinstance(raw, str) and "," in raw
++                                       else str(raw).replace(",", ".")) * 100))
++            except (TypeError, ValueError):
++                raise ApiError(400, "Valor do orçamento inválido.")
++        patient_id = as_int("patient_id")
++        if not patient_id:
++            raise ApiError(400, "Selecione o paciente do orçamento.")
++        patient = conn.execute("SELECT id,active FROM patients WHERE id=?",
++                               (patient_id,)).fetchone()
++        if not patient or not patient["active"]:
++            raise ApiError(400, "Paciente não encontrado ou inativo.")
++        raw_items = payload.get("items") or []
++        if not isinstance(raw_items, list) or not raw_items:
++            raise ApiError(400, "Adicione ao menos um item no orçamento.")
++        items, subtotal = [], 0
++        catalog = {"package": ("packages", "package_id"), "pacote": ("packages", "package_id"),
++                   "service": ("services", "service_id"), "servico": ("services", "service_id"),
++                   "product": ("products", "product_id"), "produto": ("products", "product_id")}
++        for raw in raw_items:
++            if not isinstance(raw, dict):
++                raise ApiError(400, "Item do orçamento inválido.")
++            kind = str(raw.get("kind") or "servico").strip().lower()
++            description = str(raw.get("description") or raw.get("name") or "").strip()[:200]
++            ids = {"service_id": None, "package_id": None, "product_id": None}
++            unit = money_cents(raw.get("unit_price"), None)
++            if raw.get("unit_price_cents") not in (None, ""):
++                unit = int(raw["unit_price_cents"])
++            ref_id = raw.get("ref_id") or raw.get("package_id") or raw.get("service_id") or raw.get("product_id")
++            if kind in catalog and ref_id:
++                table, column = catalog[kind]
++                row = conn.execute(f"SELECT * FROM {table} WHERE id=?", (int(ref_id),)).fetchone()
++                if not row:
++                    raise ApiError(400, "Item selecionado não encontrado no cadastro.")
++                ids[column] = int(ref_id)
++                description = description or row["name"]
++                if unit is None:
++                    unit = int(row["price_cents"] or 0)
++            if not description:
++                raise ApiError(400, "Informe a descrição de cada item do orçamento.")
++            try:
++                quantity = int(raw.get("quantity") or 1)
++            except (TypeError, ValueError):
++                raise ApiError(400, "Quantidade inválida no orçamento.")
++            if quantity < 1 or quantity > 999:
++                raise ApiError(400, "Quantidade deve estar entre 1 e 999.")
++            unit = int(unit or 0)
++            if unit < 0:
++                raise ApiError(400, "Valor do item não pode ser negativo.")
++            total = quantity * unit
++            subtotal += total
++            items.append({"description": description, "kind": kind, "quantity": quantity,
++                          "unit_price_cents": unit, "total_cents": total, **ids})
++        discount = money_cents(payload.get("discount"), 0)
++        if payload.get("discount_cents") not in (None, ""):
++            discount = int(payload["discount_cents"])
++        if discount < 0 or discount > subtotal:
++            raise ApiError(400, "O desconto não pode ser maior que o subtotal do orçamento.")
++        validity_days = as_int("validity_days", 30) or 30
++        if validity_days < 1 or validity_days > 365:
++            raise ApiError(400, "Validade deve estar entre 1 e 365 dias.")
++        notes = str(payload.get("notes") or "").strip()[:2000]
++        ts = now_iso()
++        valid_until = (now_dt().date() + timedelta(days=validity_days)).isoformat()
++        cur = conn.execute(
++            "INSERT INTO quotes (patient_id,status,subtotal_cents,discount_cents,total_cents,"
++            "validity_days,valid_until,notes,created_by,created_at,updated_at)"
++            " VALUES (?,'rascunho',?,?,?,?,?,?,?,?,?)",
++            (patient_id, subtotal, discount, subtotal - discount, validity_days,
++             valid_until, notes, user["id"], ts, ts))
++        quote_id = cur.lastrowid
++        for item in items:
++            conn.execute(
++                "INSERT INTO quote_items (quote_id,description,kind,quantity,unit_price_cents,"
++                "total_cents,service_id,package_id,product_id,created_at,updated_at)"
++                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
++                (quote_id, item["description"], item["kind"], item["quantity"],
++                 item["unit_price_cents"], item["total_cents"], item["service_id"],
++                 item["package_id"], item["product_id"], ts, ts))
++        queue_id = None
++        if payload.get("send_whatsapp"):
++            quote = conn.execute("SELECT * FROM quotes WHERE id=?", (quote_id,)).fetchone()
++            queue_id = enqueue_quote_whatsapp(conn, quote)
++        audit(conn, user["id"], "criar_orcamento", "quotes", quote_id,
++              {"total_cents": subtotal - discount, "sent_whatsapp": bool(queue_id)},
++              self.client_ip())
++        conn.commit()
++        row = conn.execute("SELECT * FROM quotes WHERE id=?", (quote_id,)).fetchone()
++        return self.send_json(201, {"item": output_item(conn, "quotes", row),
++                                    "queued_message_id": queue_id})
++
++    def quote_pdf(self, conn, user, quote_id):
++        if not can_access(user, "GET", "quotes"):
++            raise ApiError(403, "Sem permissão para ver orçamentos.")
++        quote = conn.execute("SELECT * FROM quotes WHERE id=?", (quote_id,)).fetchone()
++        if not quote:
++            raise ApiError(404, "Orçamento não encontrado.")
++        body = build_quote_pdf(conn, quote)
++        self.send_response(200)
++        self.send_header("Content-Type", "application/pdf")
++        self.send_header("Content-Disposition",
++                         f'attachment; filename="orcamento-{quote_code(quote)}.pdf"')
++        self.send_header("Content-Length", str(len(body)))
++        self.send_header("X-Content-Type-Options", "nosniff")
++        self.end_headers()
++        self.wfile.write(body)
++
+     def entity_route(self, conn, user, path, query):
+         if not path.startswith("/api/"):
+             raise ApiError(404, "Rota não encontrada.")
+@@ -4065,7 +4351,7 @@ class Handler(BaseHTTPRequestHandler):
+             return self.send_json(200, {"ok": True, "archived": True, "message": "Registro arquivado. Exclua novamente para apagar de verdade se for teste."})
+         if entity_key == "patients":
+             history = sum(conn.execute(f"SELECT COUNT(*) FROM {t} WHERE patient_id=?", (item_id,)).fetchone()[0]
+-                          for t in ("appointments", "financial_entries", "anamnesis_responses", "patient_packages", "subscriptions", "orders"))
++                          for t in ("appointments", "financial_entries", "anamnesis_responses", "patient_packages", "subscriptions", "orders", "quotes"))
+             is_test = "TESTE" in row["name"] or "teste codechain" in row["name"].lower()
+             if history and not is_test:
+                 raise ApiError(400, "Paciente arquivado, mas não excluído porque tem histórico real.")
+@@ -4095,6 +4381,16 @@ class Handler(BaseHTTPRequestHandler):
+         cfg = ENTITIES[entity_key]
+         row = self.get_row(conn, entity_key, item_id)
+         payload = self.read_json()
++        if entity_key == "quotes" and action == "send-whatsapp":
++            if row["status"] == "cancelado":
++                raise ApiError(400, "Orçamento cancelado não pode ser enviado.")
++            queue_id = enqueue_quote_whatsapp(conn, row)
++            audit(conn, user["id"], "enviar_orcamento_whatsapp", "quotes", item_id,
++                  {"queue_id": queue_id}, self.client_ip())
++            conn.commit()
++            return self.send_json(200, {
++                "item": output_item(conn, "quotes", self.get_row(conn, "quotes", item_id)),
++                "queued_message_id": queue_id})
+         if entity_key == "appointments" and action == "cancel":
+             conn.execute(
+                 "UPDATE appointments SET status='cancelado', updated_at=? WHERE id=?",
+diff --git a/static/app.js b/static/app.js
+index e025717..308cf06 100644
+--- a/static/app.js
++++ b/static/app.js
+@@ -19,7 +19,7 @@ const state = {
+     protocols: [],
+     anamnesisForms: [],
+     anamnesisResponses: [],
+-    queue: [], orders: [], products: [], partners: [], leads: [], plans: [], subscriptions: [], users: [], waitlist: []
++    queue: [], orders: [], quotes: [], products: [], partners: [], leads: [], plans: [], subscriptions: [], users: [], waitlist: []
+   },
+   automationsRaw: null,
+   settingsRaw: null,
+@@ -35,6 +35,7 @@ const VIEW_META = {
+   anamnesis: ["Anamnese", "Formulários de avaliação e respostas dos pacientes."],
+   packages: ["Pacotes e protocolos", "Pacotes de sessões e protocolos de atendimento."],
+   catalog: ["Serviços e equipe", "Serviços agendáveis e profissionais da clínica."],
++  quotes: ["Orçamentos", "Monte o orçamento, veja a prévia e envie o PDF no WhatsApp do paciente."],
+   orders: ["Comandas", "Itens, desconto, pagamento, parcelas e financeiro."],
+   inventory: ["Estoque", "Produtos, quantidades, alerta de mínimo e movimentações."],
+   growth: ["Leads e parceiros", "Triagem de leads e captação de parceiros."],
+@@ -138,6 +139,7 @@ function initials(name) {
+ }
+ 
+ const STATUS_LABELS = {
++  rascunho: "Rascunho", aprovado: "Aprovado", recusado: "Recusado", enviado: "Enviado",
+   scheduled: "Agendado",
+   confirmed: "Confirmado",
+   completed: "Concluído",
+@@ -192,9 +194,9 @@ function statusBadge(status) {
+   if (!status) return "";
+   const key = String(status).toLowerCase();
+   let tone = "";
+-  if (["confirmed", "completed", "done", "paid", "sent", "active", "connected", "open", "confirmado", "concluido", "pago", "enviado", "ativo", "confirmada"].includes(key)) tone = "badge-success";
++  if (["confirmed", "completed", "done", "paid", "sent", "aprovado", "active", "connected", "open", "confirmado", "concluido", "pago", "enviado", "ativo", "confirmada"].includes(key)) tone = "badge-success";
+   else if (["pending", "queued", "processing", "waiting", "connecting", "scheduled", "pendente", "agendado", "aguardando_configuracao", "qr"].includes(key)) tone = "badge-warning";
+-  else if (["cancelled", "canceled", "cancelado", "cancelada", "failed", "error", "erro", "overdue", "atrasado", "no_show", "faltou", "disconnected", "close", "closed", "inactive", "inativo", "recusada", "expirado"].includes(key)) tone = "badge-danger";
++  else if (["cancelled", "canceled", "cancelado", "cancelada", "recusado", "failed", "error", "erro", "overdue", "atrasado", "no_show", "faltou", "disconnected", "close", "closed", "inactive", "inativo", "recusada", "expirado"].includes(key)) tone = "badge-danger";
+   return '<span class="badge ' + tone + '">' + esc(statusLabel(status)) + "</span>";
+ }
+ 
+@@ -484,7 +486,7 @@ function switchView(view) {
+     anamnesis: loadAnamnesis,
+     packages: loadPackages,
+     catalog: loadCatalog,
+-    orders: loadOrders, inventory: loadInventory, growth: loadGrowth,
++    orders: loadOrders, quotes: loadQuotes, inventory: loadInventory, growth: loadGrowth,
+     reports: loadReports, users: loadUsers,
+     automations: loadAutomations,
+     whatsapp: loadWhatsapp,
+@@ -2499,6 +2501,199 @@ async function openPackageSaleForm() {
+     if(selected) form.elements.unit_price.value=selected.price||0;
+   });
+ }
++
++/* Orçamentos (como no Tricosoft: itens, desconto, validade, prévia e WhatsApp) */
++const QUOTE_STATUS = { rascunho: "Rascunho", enviado: "Enviado", aprovado: "Aprovado", recusado: "Recusado", cancelado: "Cancelado" };
++async function loadQuotes() {
++  const box = $("#quotes-content"); box.innerHTML = loadingHTML("Carregando orçamentos...");
++  try {
++    await ensureLookups();
++    await fetchList("quotes", "/api/quotes");
++    const rows = state.cache.quotes.map((q) => {
++      const items = (q.items || []).map((i) => i.quantity + "x " + i.description).join(", ");
++      q.status = ({ sent: "enviado", cancelled: "cancelado" })[q.status] || q.status;
++      const expired = q.expired ? ' <span class="badge badge-danger">Vencido</span>' : "";
++      const actions = q.status === "cancelado" ? "" :
++        '<button class="btn btn-ghost btn-sm" data-quote-preview="' + q.id + '">Prévia</button>' +
++        '<button class="btn btn-ghost btn-sm" data-quote-send="' + q.id + '">Enviar no WhatsApp</button>' +
++        '<button class="btn btn-ghost btn-sm" data-quote-pdf="' + q.id + '">PDF</button>' +
++        (q.status !== "aprovado" ? '<button class="btn btn-ghost btn-sm" data-quote-approve="' + q.id + '">Aprovar</button>' : "");
++      return "<tr><td>" + mainSub("Orçamento #" + (q.code || q.id), items) + "</td><td>" +
++        esc(q.patient_name || nameOf(state.cache.patients, q.patient_id)) + "</td><td>" +
++        statusBadge(q.status) + expired + "</td><td>" + esc(fmtDate(q.valid_until)) +
++        '</td><td class="num">' + esc(fmtMoney(q.total || 0)) +
++        '</td><td class="cell-actions">' + actions + "</td></tr>";
++    }).join("");
++    box.innerHTML = '<div class="toolbar card"><p class="toolbar-note">Monte o orçamento com pacotes e serviços, confira a prévia e envie o PDF direto no WhatsApp do paciente.</p>' +
++      '<button class="btn btn-primary" id="new-quote">Novo orçamento</button></div>' +
++      (rows ? simpleTable(["Orçamento", "Paciente", "Situação", "Válido até", "Total", ""], rows)
++            : emptyHTML("Nenhum orçamento", "Crie o primeiro orçamento para enviar no WhatsApp.", ""));
++    $("#new-quote", box).addEventListener("click", openQuoteForm);
++    $$("[data-quote-send]", box).forEach((b) => b.addEventListener("click", async () => {
++      b.disabled = true;
++      try {
++        await api("/api/quotes/" + b.dataset.quoteSend + "/send-whatsapp", { method: "POST", body: {} });
++        toast("Orçamento a caminho", "PDF entrou na fila de envio do WhatsApp.");
++        loadQuotes();
++      } catch (e) { toast("Não enviou", e.message, true); b.disabled = false; }
++    }));
++    $$("[data-quote-pdf]", box).forEach((b) => b.addEventListener("click", () => {
++      window.open("/api/quotes/" + b.dataset.quotePdf + "/pdf", "_blank");
++    }));
++    $$("[data-quote-approve]", box).forEach((b) => b.addEventListener("click", async () => {
++      await api("/api/quotes/" + b.dataset.quoteApprove, { method: "PUT", body: { status: "aprovado" } });
++      toast("Orçamento aprovado", ""); loadQuotes();
++    }));
++    $$("[data-quote-preview]", box).forEach((b) => b.addEventListener("click", () => {
++      const q = state.cache.quotes.find((x) => String(x.id) === b.dataset.quotePreview);
++      if (q) openQuotePreview(q);
++    }));
++  } catch (e) { box.innerHTML = errorHTML(e); }
++}
++function quoteSummaryHTML(q) {
++  const items = (q.items || []).map((i) =>
++    "<tr><td>" + esc(i.quantity + "x " + i.description) + '</td><td class="num">' +
++    esc(fmtMoney(i.unit_price || 0)) + '</td><td class="num">' + esc(fmtMoney(i.total || 0)) + "</td></tr>").join("");
++  return "<p><strong>Paciente:</strong> " + esc(q.patient_name || "") + "<br>" +
++    "<strong>Válido até:</strong> " + esc(fmtDate(q.valid_until)) + "</p>" +
++    simpleTable(["Item", "Valor unitário", "Total"], items) +
++    "<p>Subtotal: " + esc(fmtMoney(q.subtotal || 0)) +
++    ((q.discount || 0) > 0 ? "<br>Desconto: -" + esc(fmtMoney(q.discount)) : "") +
++    "<br><strong>Total: " + esc(fmtMoney(q.total || 0)) + "</strong></p>" +
++    (q.notes ? "<p><strong>Observações:</strong> " + esc(q.notes) + "</p>" : "");
++}
++function openQuotePreview(q) {
++  openModal("Prévia do orçamento #" + (q.code || q.id), quoteSummaryHTML(q), {
++    wide: true,
++    footerHTML: '<button type="button" class="btn btn-outline" data-close-preview>Fechar</button>' +
++      '<button type="button" class="btn btn-primary" data-send-preview>Enviar no WhatsApp</button>'
++  });
++  $("[data-close-preview]").addEventListener("click", closeModal);
++  $("[data-send-preview]").addEventListener("click", async (event) => {
++    event.target.disabled = true;
++    try {
++      await api("/api/quotes/" + q.id + "/send-whatsapp", { method: "POST", body: {} });
++      closeModal(); toast("Orçamento a caminho", "PDF entrou na fila de envio do WhatsApp."); loadQuotes();
++    } catch (e) { toast("Não enviou", e.message, true); event.target.disabled = false; }
++  });
++}
++async function openQuoteForm() {
++  await ensureLookups();
++  await Promise.all([
++    fetchList("packages", "/api/packages").catch(() => []),
++    fetchList("products", "/api/products").catch(() => [])
++  ]);
++  const catalog = []
++    .concat(state.cache.packages.filter((x) => x.active !== false).map((x) => ({ kind: "pacote", ref_id: x.id, label: "Pacote: " + x.name, price: x.price || 0 })))
++    .concat(state.cache.services.filter((x) => x.active !== false).map((x) => ({ kind: "servico", ref_id: x.id, label: "Serviço: " + x.name, price: x.price || 0 })))
++    .concat(state.cache.products.filter((x) => x.active !== false).map((x) => ({ kind: "produto", ref_id: x.id, label: "Produto: " + x.name, price: x.price || 0 })));
++  const catalogOptions = '<option value="">Item livre (digitar descrição)</option>' +
++    catalog.map((c, i) => '<option value="' + i + '">' + esc(c.label) + " · " + esc(fmtMoney(c.price)) + "</option>").join("");
++  const patientOptions = selectOptions(state.cache.patients, "Selecione o paciente")
++    .map((o) => '<option value="' + esc(o.value) + '">' + esc(o.label) + "</option>").join("");
++  const itemRow = () =>
++    '<div class="form-grid quote-item" style="align-items:end">' +
++    '<label class="field field-full"><span>Pacote, serviço ou produto</span><select data-q-catalog>' + catalogOptions + "</select></label>" +
++    '<label class="field"><span>Descrição</span><input data-q-desc placeholder="Descrição do item"></label>' +
++    '<label class="field"><span>Quantidade</span><input data-q-qty type="number" min="1" step="1" value="1"></label>' +
++    '<label class="field"><span>Valor unitário (R$)</span><input data-q-price type="number" min="0" step="0.01" value="0"></label>' +
++    '<button type="button" class="btn btn-ghost btn-sm" data-q-remove>Remover</button></div>';
++  const root = openModal("Novo orçamento",
++    '<form id="quote-form" novalidate><div class="form-grid">' +
++    '<label class="field field-full"><span>Paciente *</span><select name="patient_id" required>' + patientOptions + "</select></label>" +
++    "</div><div id=\"quote-items\">" + itemRow() + "</div>" +
++    '<button type="button" class="btn btn-outline btn-sm" id="quote-add-item">Adicionar item</button>' +
++    '<div class="form-grid" style="margin-top:12px">' +
++    '<label class="field"><span>Desconto (R$)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label>' +
++    '<label class="field"><span>Validade (dias)</span><input name="validity_days" type="number" min="1" max="365" step="1" value="30"></label>' +
++    '<label class="field field-full"><span>Observação</span><textarea name="notes" placeholder="Condições de pagamento, informações adicionais..."></textarea></label>' +
++    '</div><div id="quote-preview" class="card" style="margin-top:12px;padding:12px"></div>' +
++    '<p class="form-error" id="quote-error" role="alert" hidden></p></form>',
++    { wide: true, footerHTML:
++      '<button type="button" class="btn btn-outline" data-cancel>Cancelar</button>' +
++      '<button type="button" class="btn btn-outline" id="quote-save">Salvar</button>' +
++      '<button type="button" class="btn btn-primary" id="quote-save-send">Salvar e enviar no WhatsApp</button>' });
++  const form = $("#quote-form", root);
++  const collect = () => {
++    const items = $$(".quote-item", root).map((row) => {
++      const cat = $("[data-q-catalog]", row).value;
++      const entry = cat === "" ? null : catalog[Number(cat)];
++      return {
++        kind: entry ? entry.kind : "servico",
++        ref_id: entry ? entry.ref_id : null,
++        description: $("[data-q-desc]", row).value.trim(),
++        quantity: Number($("[data-q-qty]", row).value || 1),
++        unit_price: Number(String($("[data-q-price]", row).value || 0).replace(",", "."))
++      };
++    });
++    const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unit_price, 0);
++    const discount = Number(String(form.elements.discount.value || 0).replace(",", "."));
++    return { patient_id: Number(form.elements.patient_id.value || 0), items,
++             discount, validity_days: Number(form.elements.validity_days.value || 30),
++             notes: form.elements.notes.value.trim(),
++             subtotal, total: Math.max(subtotal - discount, 0) };
++  };
++  const renderPreview = () => {
++    const data = collect();
++    const patient = state.cache.patients.find((x) => String(x.id) === String(data.patient_id));
++    $("#quote-preview", root).innerHTML = "<strong>Prévia</strong>" + quoteSummaryHTML({
++      patient_name: patient ? patient.name : "(selecione o paciente)",
++      valid_until: shiftISODate(todayISO(), data.validity_days || 30),
++      items: data.items.map((i) => ({ quantity: i.quantity, description: i.description || "(item)",
++        unit_price: i.unit_price, total: i.quantity * i.unit_price })),
++      subtotal: data.subtotal, discount: data.discount, total: data.total, notes: data.notes
++    });
++  };
++  const bindRow = (row) => {
++    $("[data-q-catalog]", row).addEventListener("change", (event) => {
++      const entry = event.target.value === "" ? null : catalog[Number(event.target.value)];
++      if (entry) {
++        $("[data-q-desc]", row).value = entry.label.replace(/^(Pacote|Serviço|Produto): /, "");
++        $("[data-q-price]", row).value = entry.price;
++      }
++      renderPreview();
++    });
++    $$("input, select, textarea", row).forEach((el) => el.addEventListener("input", renderPreview));
++    $("[data-q-remove]", row).addEventListener("click", () => {
++      if ($$(".quote-item", root).length > 1) row.remove();
++      renderPreview();
++    });
++  };
++  $$(".quote-item", root).forEach(bindRow);
++  $$("input, select, textarea", form).forEach((el) => el.addEventListener("input", renderPreview));
++  $("#quote-add-item", root).addEventListener("click", () => {
++    const wrap = document.createElement("div");
++    wrap.innerHTML = itemRow();
++    const row = wrap.firstElementChild;
++    $("#quote-items", root).appendChild(row);
++    bindRow(row); renderPreview();
++  });
++  $("[data-cancel]", root).addEventListener("click", closeModal);
++  const submit = async (sendWhatsapp, button) => {
++    const data = collect();
++    const errorBox = $("#quote-error", root);
++    errorBox.hidden = true;
++    if (!data.patient_id) { errorBox.textContent = "Selecione o paciente."; errorBox.hidden = false; return; }
++    if (!data.items.length || data.items.some((i) => !i.description)) {
++      errorBox.textContent = "Preencha a descrição de cada item."; errorBox.hidden = false; return;
++    }
++    button.disabled = true;
++    try {
++      await api("/api/quotes", { method: "POST", body: Object.assign({}, data, { send_whatsapp: sendWhatsapp }) });
++      closeModal();
++      toast(sendWhatsapp ? "Orçamento enviado" : "Orçamento salvo",
++            sendWhatsapp ? "PDF entrou na fila de envio do WhatsApp." : "Ele ficou na lista de orçamentos.");
++      loadQuotes();
++    } catch (e) {
++      errorBox.textContent = e.message || "Não foi possível salvar.";
++      errorBox.hidden = false; button.disabled = false;
++    }
++  };
++  $("#quote-save", root).addEventListener("click", (e) => submit(false, e.target));
++  $("#quote-save-send", root).addEventListener("click", (e) => submit(true, e.target));
++  renderPreview();
++}
++
+ async function loadWaitlist() {
+   const box = $("#waitlist-content"); box.innerHTML = loadingHTML("Carregando lista de espera...");
+   try {
+@@ -2625,7 +2820,7 @@ async function loadUsers() {
+     $$('[data-user-edit]',box).forEach(b=>b.addEventListener('click',()=>openUserForm(state.cache.users.find(u=>String(u.id)===b.dataset.userEdit))));
+   } catch(e){box.innerHTML=errorHTML(e);}
+ }
+-const PERMISSION_AREAS=[['agenda','Agenda'],['pacientes','Pacientes'],['financeiro','Financeiro'],['anamnese','Anamnese'],['pacotes','Pacotes'],['planos','Planos'],['comandas','Comandas'],['estoque','Estoque'],['parceiros','Parceiros'],['leads','Leads'],['relatorios','Relatórios'],['automacoes','Automações'],['usuarios','Usuários'],['ajustes','Ajustes'],['auditoria','Auditoria']];
++const PERMISSION_AREAS=[['agenda','Agenda'],['pacientes','Pacientes'],['financeiro','Financeiro'],['anamnese','Anamnese'],['pacotes','Pacotes'],['planos','Planos'],['comandas','Comandas'],['orcamentos','Orçamentos'],['estoque','Estoque'],['parceiros','Parceiros'],['leads','Leads'],['relatorios','Relatórios'],['automacoes','Automações'],['usuarios','Usuários'],['ajustes','Ajustes'],['auditoria','Auditoria']];
+ function openUserForm(existing) {
+   const perms=(existing&&existing.permissions)||{};
+   const fields=[{name:'name',label:'Nome',required:true},{name:'email',label:'E-mail',type:'email',required:true},
+diff --git a/static/index.html b/static/index.html
+index 7d08818..97264b7 100644
+--- a/static/index.html
++++ b/static/index.html
+@@ -63,6 +63,7 @@
+       <button class="nav-item" data-view="packages"><span class="nav-icon" aria-hidden="true">⬢</span>Pacotes e protocolos</button>
+       <button class="nav-item" data-view="catalog"><span class="nav-icon" aria-hidden="true">✦</span>Serviços e equipe</button>
+       <button class="nav-item" data-view="orders"><span class="nav-icon" aria-hidden="true">▤</span>Comandas</button>
++      <button class="nav-item" data-view="quotes"><span class="nav-icon" aria-hidden="true">✉</span>Orçamentos</button>
+       <button class="nav-item" data-view="inventory"><span class="nav-icon" aria-hidden="true">▦</span>Estoque</button>
+       <button class="nav-item" data-view="growth"><span class="nav-icon" aria-hidden="true">↗</span>Leads e parceiros</button>
+       <button class="nav-item" data-view="reports"><span class="nav-icon" aria-hidden="true">⇩</span>Relatórios</button>
+@@ -125,6 +126,7 @@
+     </section>
+ 
+     <section class="view" id="view-waitlist" hidden><div id="waitlist-content"></div></section>
++    <section class="view" id="view-quotes" hidden><div id="quotes-content"></div></section>
+ 
+     <!-- Pacientes -->
+     <section class="view" id="view-patients" hidden>
+diff --git a/tests/test_app.py b/tests/test_app.py
+index c53ca13..2da3538 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -690,3 +690,86 @@ class AgendaUpgradeTestCase(AgendaTestCase):
+         self.assertEqual(result["action"], "remarcar_whatsapp")
+         self.assertEqual(result["stage"], "preferencia")
+         self.assertEqual(appt_status(a5)["status"], "agendado")
++
++    def test_30_orcamento_itens_desconto_validade_pdf_e_whatsapp(self):
++        self.login()
++        _, data, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Orcamento Teste", "phone": "5511999997777",
++            "consent_whatsapp": True})
++        patient_id = data["item"]["id"]
++        _, data, _ = self.request("POST", "/api/packages", {
++            "name": "Pacote Orcamento Teste", "sessions_total": 6, "price": 600})
++        package_id = data["item"]["id"]
++        # Criar com pacote do cadastro + item livre, desconto e validade.
++        status, data, _ = self.request("POST", "/api/quotes", {
++            "patient_id": patient_id, "discount": 50, "validity_days": 7,
++            "notes": "Pix ou cartão em até 3x.",
++            "items": [
++                {"kind": "pacote", "ref_id": package_id, "quantity": 1},
++                {"description": "Spa dos fios", "quantity": 2, "unit_price": 89},
++            ]})
++        self.assertEqual(status, 201, data)
++        quote = data["item"]
++        self.assertEqual(quote["subtotal_cents"], 77800)
++        self.assertEqual(quote["discount_cents"], 5000)
++        self.assertEqual(quote["total_cents"], 72800)
++        self.assertEqual(quote["status"], "rascunho")
++        self.assertEqual(len(quote["items"]), 2)
++        self.assertEqual(quote["items"][0]["package_id"], package_id)
++        self.assertTrue(quote["code"].endswith(f"-{quote['id']:04d}"))
++        # Desconto maior que subtotal e item vazio são recusados.
++        status, _, _ = self.request("POST", "/api/quotes", {
++            "patient_id": patient_id, "discount": 9999,
++            "items": [{"description": "X", "quantity": 1, "unit_price": 10}]})
++        self.assertEqual(status, 400)
++        status, _, _ = self.request("POST", "/api/quotes", {
++            "patient_id": patient_id, "items": []})
++        self.assertEqual(status, 400)
++        # PDF baixa com conteúdo de orçamento.
++        req = urllib.request.Request(
++            f"http://127.0.0.1:{self.port}/api/quotes/{quote['id']}/pdf")
++        req.add_header("Cookie", self.cookie)
++        with urllib.request.urlopen(req, timeout=10) as resp:
++            pdf = resp.read()
++            self.assertEqual(resp.headers["Content-Type"], "application/pdf")
++        self.assertTrue(pdf.startswith(b"%PDF"))
++        self.assertIn(b"728,00", pdf)
++        # Enviar no WhatsApp enfileira PDF anexo e marca enviado, sem enviar de verdade.
++        status, data, _ = self.request(
++            "POST", f"/api/quotes/{quote['id']}/send-whatsapp", {})
++        self.assertEqual(status, 200, data)
++        self.assertEqual(data["item"]["status_label"], "enviado")
++        conn = agenda.connect(self.db_path)
++        try:
++            queued = conn.execute(
++                "SELECT * FROM message_queue WHERE id=?",
++                (data["queued_message_id"],)).fetchone()
++            self.assertEqual(queued["template_key"], "orcamento")
++            self.assertEqual(queued["attachment_mime"], "application/pdf")
++            self.assertTrue(queued["attachment_filename"].endswith(".pdf"))
++            self.assertTrue(queued["attachment_data"])
++            self.assertIn("orçamento #", queued["body"])
++            self.assertIn("R$ 728,00", queued["body"])
++        finally:
++            conn.close()
++        # Recepção acessa orçamentos; profissional não.
++        self.assertTrue(agenda.can_access(
++            {"role": "recepcao", "permissions_json": "{}"}, "POST", "quotes"))
++        self.assertFalse(agenda.can_access(
++            {"role": "profissional", "permissions_json": "{}"}, "GET", "quotes"))
++        # Worker passa o documento para o serviço de WhatsApp.
++        captured = []
++        original = worker.send_whatsapp
++        worker.send_whatsapp = lambda *a, **k: captured.append(k) or {"messageId": "Q1"}
++        try:
++            import os as _os
++            _os.environ["WHATSAPP_SERVICE_URL"] = "http://localhost:9/send"
++            result = worker.process_queue(self.db_path, limit=100)
++        finally:
++            worker.send_whatsapp = original
++            _os.environ.pop("WHATSAPP_SERVICE_URL", None)
++        self.assertGreaterEqual(result["sent"], 1)
++        with_doc = [c for c in captured if c.get("document")]
++        self.assertTrue(with_doc)
++        self.assertEqual(with_doc[-1]["document"]["mimetype"], "application/pdf")
++        self.assertTrue(with_doc[-1]["document"]["base64"])
+diff --git a/whatsapp-service/src/index.js b/whatsapp-service/src/index.js
+index 78589ca..6df3d37 100644
+--- a/whatsapp-service/src/index.js
++++ b/whatsapp-service/src/index.js
+@@ -130,7 +130,7 @@ function statusPayload() {
+   };
+ }
+ 
+-async function sendQueued(to, message, source = 'sistema') {
++async function sendQueued(to, message, source = 'sistema', document = null) {
+   const run = async () => {
+     const wait = Math.max(0, MIN_SEND_INTERVAL_MS - (Date.now() - lastSendAt));
+     if (wait) await new Promise(r => setTimeout(r, wait));
+@@ -140,7 +140,7 @@ async function sendQueued(to, message, source = 'sistema') {
+     // Mensagem manual do aparelho/Web tem ID fora do registro e pausa.
+     const messageId = generateMessageId();
+     automatedRegistry.register(messageId, { phone: to, source });
+-    return sendWhatsApp({ sock, connectedNumber, to, message, mock: MOCK, logger,
++    return sendWhatsApp({ sock, connectedNumber, to, message, document, mock: MOCK, logger,
+       waitReady: waitSessionReady, messageId });
+   };
+   sendChain = sendChain.then(run, run);
+@@ -353,7 +353,7 @@ async function handleSend(req, res) {
+   const message = body.message || body.text;
+   const source = String(body.source || body.template_key || 'sistema').slice(0, 80);
+   try {
+-    const result = await sendQueued(to, message, source);
++    const result = await sendQueued(to, message, source, body.document || null);
+     return sendJson(res,200,{...result,lastSendAt:lastSendOkAt,lastSendError});
+   } catch (err) {
+     const info = lastSendError || safeError(err, 'send');
+diff --git a/whatsapp-service/src/send.js b/whatsapp-service/src/send.js
+index 2dbcde5..0676b02 100644
+--- a/whatsapp-service/src/send.js
++++ b/whatsapp-service/src/send.js
+@@ -49,11 +49,22 @@ function asLidJid(lid) {
+   return null;
+ }
+ 
+-export async function sendWhatsApp({ sock, connectedNumber, to, message, mock = false, logger, waitReady, messageId = null }) {
++export async function sendWhatsApp({ sock, connectedNumber, to, message, document = null, mock = false, logger, waitReady, messageId = null }) {
+   const normalized = normalizeNumber(to);
+   if (!normalized) throw new SendError(400, 'invalid_number', 'Telefone inválido. Informe DDD e número, com ou sem DDI 55.', 'normalize');
+   const text = String(message || '').trim();
+-  if (!text) throw new SendError(400, 'empty_message', 'Mensagem vazia.', 'validate');
++  let doc = null;
++  if (document && document.base64) {
++    const buffer = Buffer.from(String(document.base64), 'base64');
++    if (!buffer.length || buffer.length > 16 * 1024 * 1024) {
++      throw new SendError(400, 'invalid_document', 'Documento inválido ou maior que 16 MB.', 'validate');
++    }
++    doc = { document: buffer,
++            mimetype: String(document.mimetype || 'application/pdf').slice(0, 80),
++            fileName: String(document.fileName || 'documento.pdf').replace(/[^\w.\- ]/g, '_').slice(0, 120),
++            caption: text || undefined };
++  }
++  if (!text && !doc) throw new SendError(400, 'empty_message', 'Mensagem vazia.', 'validate');
+   if (mock) return { ok: true, mock: true, to: normalized, jid: `${normalized}@s.whatsapp.net`, messageId: messageId || 'mock', sentAt: new Date().toISOString() };
+   if (!sock || typeof sock.sendMessage !== 'function') throw new SendError(503, 'not_connected', 'WhatsApp não conectado. Conecte pelo QR code e tente novamente.', 'connection');
+ 
+@@ -102,7 +113,7 @@ export async function sendWhatsApp({ sock, connectedNumber, to, message, mock =
+   for (let i = 0; i < attempts.length; i++) {
+     const { jid, stage } = attempts[i];
+     try {
+-      const result = await sock.sendMessage(jid, { text }, messageId ? { messageId } : undefined);
++      const result = await sock.sendMessage(jid, doc || { text }, messageId ? { messageId } : undefined);
+       const sentMessageId = result && result.key && result.key.id || null;
+       if (!sentMessageId) throw new SendError(502, 'send_unconfirmed', 'O WhatsApp não confirmou o envio da mensagem.', stage);
+       return { ok: true, to: normalized, jid, lid, messageId: sentMessageId, connectedNumber: connectedNumber || null, sentAt: new Date().toISOString(), attempts: i + 1 };
+diff --git a/whatsapp-service/test/send.test.js b/whatsapp-service/test/send.test.js
+index ada535c..cca4b22 100644
+--- a/whatsapp-service/test/send.test.js
++++ b/whatsapp-service/test/send.test.js
+@@ -109,3 +109,16 @@ test('usa messageId registrado antes do envio, inclusive no fallback LID', async
+   assert.equal(sends.length, 2);
+   assert.ok(sends.every(c => c[3].messageId === 'REGISTRADO123'));
+ });
++
++test('documento PDF vai como anexo com legenda', async () => {
++  const s = sock();
++  const pdf = Buffer.from('%PDF-teste').toString('base64');
++  const r = await sendWhatsApp({ sock: s, to: '11952159221', message: 'Segue o orçamento',
++    document: { base64: pdf, fileName: 'orcamento-1.pdf', mimetype: 'application/pdf' } });
++  assert.equal(r.ok, true);
++  const sent = s.calls.at(-1)[2];
++  assert.equal(sent.fileName, 'orcamento-1.pdf');
++  assert.equal(sent.mimetype, 'application/pdf');
++  assert.equal(sent.caption, 'Segue o orçamento');
++  assert.equal(sent.document.toString(), '%PDF-teste');
++});
+diff --git a/worker.py b/worker.py
+index d30ee88..234c549 100644
+--- a/worker.py
++++ b/worker.py
+@@ -35,13 +35,16 @@ def smtp_configured():
+     return agenda.smtp_state()["configured"]
+ 
+ 
+-def send_whatsapp(recipient, body, source="sistema"):
++def send_whatsapp(recipient, body, source="sistema", document=None):
+     url = whatsapp_endpoint()
+     normalized = agenda.normalize_phone_br(recipient)
+-    payload = json.dumps({"to": normalized, "phone": normalized, "jid": agenda.whatsapp_jid(normalized),
+-                          "message": body, "text": body,
+-                          "source": source or "sistema",
+-                          "template_key": source or "sistema"}).encode("utf-8")
++    data = {"to": normalized, "phone": normalized, "jid": agenda.whatsapp_jid(normalized),
++            "message": body, "text": body,
++            "source": source or "sistema",
++            "template_key": source or "sistema"}
++    if document:
++        data["document"] = document
++    payload = json.dumps(data).encode("utf-8")
+     request = urllib.request.Request(
+         url, data=payload, method="POST",
+         headers={"Content-Type": "application/json"})
+@@ -64,7 +67,7 @@ def send_whatsapp(recipient, body, source="sistema"):
+         raise RuntimeError(f"WhatsApp não enviou (HTTP {exc.code}): {detail}") from exc
+ 
+ 
+-def send_email(recipient, subject, body):
++def send_email(recipient, subject, body, attachment=None):
+     message = EmailMessage()
+     message["From"] = os.environ["SMTP_FROM"].strip()
+     message["To"] = recipient
+@@ -77,6 +80,13 @@ def send_email(recipient, subject, body):
+         message["Reply-To"] = reply_to
+     message["Subject"] = subject or "Mensagem da clínica"
+     message.set_content(body)
++    if attachment and attachment.get("base64"):
++        import base64 as _b64
++        maintype, _, subtype = (attachment.get("mimetype") or "application/pdf").partition("/")
++        message.add_attachment(_b64.b64decode(attachment["base64"]),
++                               maintype=maintype or "application",
++                               subtype=subtype or "pdf",
++                               filename=attachment.get("fileName") or "documento.pdf")
+     host = os.environ["SMTP_HOST"].strip()
+     port = int(os.environ.get("SMTP_PORT", "587"))
+     user = os.environ.get("SMTP_USER", "").strip()
+@@ -242,10 +252,22 @@ def process_queue(db_path=None, limit=100):
+             try:
+                 sent = None
+                 if row["channel"] == "whatsapp":
++                    document = None
++                    if "attachment_data" in row.keys() and row["attachment_data"]:
++                        document = {"base64": row["attachment_data"],
++                                    "fileName": row["attachment_filename"] or "documento.pdf",
++                                    "mimetype": row["attachment_mime"] or "application/pdf"}
+                     sent = send_whatsapp(row["recipient"], row["body"],
+-                                         source=row["template_key"] or "sistema")
++                                         source=row["template_key"] or "sistema",
++                                         document=document)
+                 else:
+-                    send_email(row["recipient"], row["subject"], row["body"])
++                    attachment = None
++                    if "attachment_data" in row.keys() and row["attachment_data"]:
++                        attachment = {"base64": row["attachment_data"],
++                                      "fileName": row["attachment_filename"] or "documento.pdf",
++                                      "mimetype": row["attachment_mime"] or "application/pdf"}
++                    send_email(row["recipient"], row["subject"], row["body"],
++                               attachment=attachment)
+             except Exception as exc:  # registra e agenda nova tentativa
+                 attempts = row["attempts"] + 1
+                 retry_at = agenda.now_dt() + timedelta(minutes=min(5 * attempts, 60))
