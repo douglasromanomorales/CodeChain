@@ -1,0 +1,535 @@
+--- a/app.py
++++ b/app.py
+@@ -1524,13 +1524,333 @@
+     return str(text or "").replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+ 
+ 
++QUOTE_LOGO_JPEG_B64 = (
++    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcU"
++    "FhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgo"
++    "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAE5AjADASIA"
++    "AhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQA"
++    "AAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3"
++    "ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm"
++    "p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEA"
++    "AwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSEx"
++    "BhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElK"
++    "U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3"
++    "uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDwyiii"
++    "sDAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiii"
++    "gAooooAKKKKACijI9aM0AFFFLQAlFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAF"
++    "FFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUU"
++    "UUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFdf4B8A614zuwunw+VZqf3l3KCI0+nqfYUDSb2O"
++    "RCksAoyT0A6mu48K/C3xV4jVJbewa2tW6T3R8tSPUA8n8q+ivAfwt0DwnGkogW+1Edbq4UHB/wBk"
++    "dB/Ou9rJz7G8aH8x4boP7PthEitrurT3D947ZQi/mcmu0sPhD4Ks1A/sgTn1nkZs131FQ5NmyhFd"
++    "DmofAfhSFAsfh7TQB6wA/wA6WbwL4VmQq/h/TSD6QKP5V0lFF2Oy7HA3/wAIfBV2D/xJ1gPrDIyn"
++    "+dcfrn7P2lzIzaLqtzbSdkuFEi/mMGvbqKFJol04vofH3in4TeK/D6vK9j9ttVzma1O/j1I6iuCZ"
++    "WRirgqw4IIwRX39XE+OPhp4f8Wxs9zbC1vz0urcBWz/tDo341aqdzKVD+U+NaK7X4gfDrWvBc5a6"
++    "j+06exwl3EDsPs3901xVaJ3MGmtGFFFFMQUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFA"
++    "BRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAF"
++    "FFFABRRRQAUUUUAFFFFABRRXpPwX+HzeMdYN1fKy6NaMDKf+erf3B/Wk2khxi5OyNH4RfCibxOY9"
++    "V1sPBowOUTGHuMenovvX09p1la6dZxWlhBHb20Q2pHGMBalhijghSKFFjiRQqoowFA6AU+sHK7Oy"
++    "EFFBRRRSLCiiigAooooAKKKKACiiigCG9tLe+tZbW9hjnt5V2vHIuVYe4r5n+MPwnbw6kus6Ary6"
++    "VnMsPVrf3Hqv8q+nqbLGksTxyorxuNrKwyCPQ04ysTOCkj4Bor0z42fD8+ENZF5p6H+xrxiYu/lP"
++    "3Q/0rzOt07nHKLi7MKKKKZIUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUA"
++    "FFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAU"
++    "UUUAX9D0y41nV7TTrJd1xcyCNB9T1r7Y8IeH7Twv4ftNKsVxHCvzP3kfux+prwz9mLw6LjUr/X7h"
++    "ARbD7PASP4zyxH4cfjX0ZWU3rY6qMbK4UUUVmbBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFAGN4x8P"
++    "23ijw5e6TdgbJ0+R+6OPusPoa+JNY0+40nVLqwvEKXFtI0Tg+oNfelfM/wC0z4dFj4js9agXEV+m"
++    "yXH/AD0Xv+I/lWlN9DGtG6ueL0UUVqcoUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABR"
++    "RRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFF"
++    "FABRRRQAUUUUAfXP7P4s1+GlgtpJG8xd3uFU8q5Y9R9AK9Hr4X8MeI9V8M6gt5o129vKPvAHKuPR"
++    "h0Ir6U+G/wAYdL8S+VY6xs07VT8o3H91Kf8AZJ6H2NYyi9zqp1E1Y9UoooqDYKKKKACiiuU+Jfi6"
++    "Dwb4Xnv3Ia6ceXbR/wB5z/QdTQlcTdtTzn9oL4hPp0f/AAjeizsl24DXc0ZwY17ID6nvXQ/A7x//"
++    "AMJXo50/UpB/bFkoDH/ntH0DfX1r5Xv7ue/vJ7u7kaW4mcvI7HJYnrV/wrrt34b1601WwYia3bJX"
++    "s691PsRW3JpY5lV96/Q+6aKyvC+u2fiTQ7XVNPcNBOucZ5Vu6n3BrVrE6lrqFFFFABRRQSACSQAO"
++    "STQAteU/tIx2snw9/fSxpcx3EbwqSNzc4OB9DVX4k/Gew0Mzaf4dCX+pL8rTZzFEf/Zj+lfOOv65"
++    "qXiDUHvdYu5bq4bu54X2A6AVpGL3MalRJcpmUUUVqcoUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAU"
++    "UUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRR"
++    "RQAUUUUAFFFFABRRRQAUUUUAad5oWp2el2upXNlMlhcjMU+35G5x1rNBIIIJBByCK+xvhdY2uofC"
++    "fRLS+gjuLaW2IeORcgjca8g+KnwbuNH87VPC6Pc6cPnktuskP0/vD9ahTWxrKk0roT4V/GO60cw6"
++    "Z4nke5037sdy3MkP1/vL+tfSdldW99aRXNnMk9vKu5JEOQw9q+BiCCQQQa9B+FnxJvvBl6sE7Pc6"
++    "NI3723J5j/2k9D7UpQ6oqnVtoz6+oqjouq2Wt6bDf6ZcJcWsoyrqf0Pofar1ZHTuI7Kil3IVVGST"
++    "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"
++    "0tROXQKVP7TCiiiszcK8/wDjz/yS3WP+2f8A6MWvQK8/+PP/ACS3WP8Atn/6MWmtyZ/Cz4/oooro"
++    "OEKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig"
++    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAPtD4P/wDJM/D/AP17"
++    "/wDsxrsK4/4P/wDJM/D/AP17/wDsxrsK53ud8dkFFFFIZ5F+0V4puNC0XS7TTp2hvLi4E25TghU5"
++    "/InFbfh3UdO+K/w4livVUSyJ5Nyg6xSgcMP5ivFP2jNX/tD4hSWqNmKwhWHHbceT/MVB8AfEc+je"
++    "O7ayXc9rqR8iRB2bna34Vry+7c5+f37dDhvEejXXh/XLzTL5CtxbSFD6EdiPYjmus+C/i9vCni+E"
++    "zuRp16RBcDPAyeG/A16b+0v4S+0WVt4ls4/3kGIbraOqH7rfh0r50+nFUnzIzknTkff4IIBBBB5B"
++    "FRXdxFaW0txcOEhiUu7HoFAyTXCfBDxR/wAJL4ItxPJuvrH/AEabJ5IH3W/EfyrB/aP8UHSfC0Wj"
++    "2z4udSbD4OCsQ6/mcCsuXWx1c3u8x4N8SfFMvi/xZd6kxItwfLt0P8MY6fn1qt4F8Nz+LPE1npVu"
++    "CBK2ZXA/1cY+835VgCvqD9nPwmNI8Mya3dx7bzUf9WSOUhHT8zz+VayfKjlgueRufEfxFZ/DfwJF"
++    "baWqJcMn2ayj9Djlz9Ov1pfgX4gm8QeAreS7lMt5bSNBK7HJbnIJ/A187/FzxXN4r8YXU+5hZ2zG"
++    "C3jP8Kg4J+pNd3+y9rJg1zVdIc/JcwidBn+JTg/of0qHH3bmqnedj6PooorM3CuA+PP/ACS3WP8A"
++    "tn/6MWu/rz/48/8AJLdY/wC2f/oxaa3Jn8LPj+iiiug4QooooAKKKKACiiigAooooAKKKKACiiig"
++    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC"
++    "iiigAooooAKKKKACiiigAooo9aAPtD4P/wDJM/D/AP17/wBTXYVx/wAH/wDkmfh//r3/AKmuwrne"
++    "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"
++    "OTyeT604MyghWYZ64OM02rijLldz3rUviVox8Fv4ls1iTxze2g02Xb95MdZcemOh+g7VjftGndJ4"
++    "NJOSdKySTkk5WvHKczM2NzE46ZOaSjYp1G1YuaJeQWGr2l3dWcd7BDIHe2lOFlA/hPtW9428TaTr"
++    "8FrHpXhix0RoWZne2bJlBGADx261ydLVWITsrF7Qf+Q7pv8A19Rf+hivq/x9H8Q314Hwa+mLpnlL"
++    "n7SELeZk56jOOlfIPQ5qTzpP+ej/APfRqWr6lRnyqxv/ABA07VtM8W30XiLyf7UlYTzeSQUy/PGO"
++    "PwrY+Eula7qOu3EnhbVrfTdTt4d8fnSbfP5HyAd/Xoa4VmLHLEk+pNCsVIKkgjoR2p2FfW59SzJq"
++    "8/g3Wz8XbPR0ghgb7NcIV81nwcYx0PTGOfavlo1LPcz3AHnzyy7em9y2PzqGhKw5y5j139mL/koc"
++    "/wD14yf+hLXl+tf8hnUP+vmT/wBDNU1YqcqxU+oOKO9FtbictLHa/B/wz/wlHjmxtplzZW5+03Oe"
++    "mxex+pwK9Vv/AIjeBB8Ql155NdOo2oNorRhfs+wZBwueV6n9a+dlZl+6zL9DSCk43HGfKrI9F+O3"
++    "htNC8bSXVoB/Z2qL9rgK/dyfvAfjz9DUHwH/AOSq6H/vS/8Aop64JmZsbmJx0yc4pASpypIPqKdt"
++    "LC5tbn1Domt+ELj4s6rp6aFBaeI0lk8m/nfes0w9P7pPt718/fEB9Wk8Z6u/iJQmqGc+aqjCjsNv"
++    "+zjGPasDcc5yd3XOeaRmLHLEk+pOaSVhynzISiiiqICiiigAooooAKKKKACiiigAooooAKKKKACi"
++    "iigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKK"
++    "KACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoooo"
++    "A//Z"
++)
++QUOTE_LOGO_SIZE = (560, 313)
++CLINIC_ADDRESS = "Av. Presidente Costa e Silva, 1012, sala 109, Boqueirão, Praia Grande/SP"
++
++
+ def build_quote_pdf(conn, quote):
+-    """PDF simples (biblioteca padrão) com o resumo do orçamento."""
++    """PDF premium do orçamento (biblioteca padrão): logo, cores da clínica,
++    tabela de itens, total em destaque e rodapé com contato."""
+     patient = conn.execute("SELECT name,phone FROM patients WHERE id=?",
+                            (quote["patient_id"],)).fetchone()
+     items = conn.execute("SELECT * FROM quote_items WHERE quote_id=? ORDER BY id",
+                          (quote["id"],)).fetchall()
+-    clinic = clinic_name(conn) or "Clínica"
+     code = quote_code(quote)
+     created_br = format_dt_br(quote["created_at"])[:10]
+     valid_br = ""
+@@ -1538,44 +1858,159 @@
+         parts = str(quote["valid_until"])[:10].split("-")
+         if len(parts) == 3:
+             valid_br = f"{parts[2]}/{parts[1]}/{parts[0]}"
+-    lines = [(clinic, 16, True), ("Orçamento #" + code, 13, True), ("", 11, False),
+-             (f"Paciente: {patient['name'] if patient else ''}", 11, False),
+-             (f"Emitido em: {created_br}", 11, False)]
++    whatsapp = get_setting(conn, "whatsapp_phone", CLINIC_WHATSAPP_DISPLAY) \
++        or CLINIC_WHATSAPP_DISPLAY
++
++    olive = (0.133, 0.188, 0.122)      # #22301f
++    olive_soft = (0.23, 0.31, 0.20)
++    gold = (0.851, 0.643, 0.361)       # #d9a45c
++    gold_light = (0.965, 0.851, 0.659)  # #f6d9a8
++    cream = (0.965, 0.945, 0.906)      # #f6f1e7
++    paper = (1.0, 0.992, 0.965)        # #fffdf7
++    ink = (0.16, 0.18, 0.14)
++    muted = (0.42, 0.44, 0.38)
++    line = (0.85, 0.80, 0.68)
++
++    ops = []
++
++    def rect(x, y, w, h, color):
++        ops.append(f"{color[0]} {color[1]} {color[2]} rg {x} {y} {w} {h} re f")
++
++    def hline(x, y, w, color, width=0.8):
++        ops.append(f"{color[0]} {color[1]} {color[2]} RG {width} w {x} {y} m {x + w} {y} l S")
++
++    def text_width(s, size, bold=False):
++        factor = 0.56 if bold else 0.52
++        return sum(size * (0.30 if c in "iljtf.,:;| " else
++                           0.85 if c in "MW@%" else factor) for c in str(s))
++
++    def text(s, x, y, size=11, font="F1", color=ink, align="left", spacing=0):
++        s = str(s or "")
++        if align == "right":
++            x -= text_width(s, size, font in ("F2", "F4")) + spacing * len(s)
++        elif align == "center":
++            x -= (text_width(s, size, font in ("F2", "F4")) + spacing * len(s)) / 2
++        ops.append(f"BT /{font} {size} Tf {spacing} Tc "
++                   f"{color[0]} {color[1]} {color[2]} rg "
++                   f"{x:.1f} {y:.1f} Td ({_pdf_escape(s)}) Tj ET")
++
++    def wrap(s, size, max_w, bold=False):
++        words, rows, cur = str(s or "").split(), [], ""
++        for word in words:
++            trial = f"{cur} {word}".strip()
++            if cur and text_width(trial, size, bold) > max_w:
++                rows.append(cur); cur = word
++            else:
++                cur = trial
++        if cur:
++            rows.append(cur)
++        return rows or [""]
++
++    # Fundo creme + cabeçalho verde oliva com a logo real da clínica.
++    rect(0, 0, 595, 842, cream)
++    rect(0, 672, 595, 170, olive)
++    logo_w = 252
++    logo_h = logo_w * QUOTE_LOGO_SIZE[1] / QUOTE_LOGO_SIZE[0]
++    ops.append(f"q {logo_w} 0 0 {logo_h:.1f} {(595 - logo_w) / 2:.1f} "
++               f"{842 - 18 - logo_h:.1f} cm /Im1 Do Q")
++    rect(0, 668, 595, 4, gold)
++
++    # Título + número.
++    text("ORÇAMENTO", 297.5, 628, 22, "F4", olive, "center", spacing=6)
++    text(f"nº {code}", 297.5, 608, 11, "F1", muted, "center", spacing=1)
++    hline(247, 596, 101, gold, 1.2)
++
++    # Cartão do paciente.
++    rect(48, 512, 499, 64, paper)
++    ops.append(f"{line[0]} {line[1]} {line[2]} RG 0.8 w 48 512 499 64 re S")
++    rect(48, 512, 5, 64, gold)
++    text("PREPARADO PARA", 70, 554, 8, "F2", gold, spacing=2)
++    text(patient["name"] if patient else "", 70, 532, 15, "F4", olive)
++    text("Emitido em", 372, 554, 8, "F2", gold, spacing=1)
++    text(created_br, 372, 536, 12, "F2", ink)
+     if valid_br:
+-        lines.append((f"Válido até: {valid_br}", 11, False))
+-    lines.append(("", 11, False))
+-    lines.append(("Itens", 12, True))
+-    for item in items:
+-        lines.append((f"{item['quantity']}x {item['description']}", 11, False))
+-        lines.append((f"    {_money(item['unit_price_cents'])} cada  =  {_money(item['total_cents'])}", 11, False))
+-    lines.append(("", 11, False))
+-    lines.append((f"Subtotal: {_money(quote['subtotal_cents'])}", 11, False))
++        text("Válido até", 462, 554, 8, "F2", gold, spacing=1)
++        text(valid_br, 462, 536, 12, "F2", ink)
++
++    # Tabela de itens.
++    y = 478
++    rect(48, y - 6, 499, 30, olive)
++    text("DESCRIÇÃO", 64, y + 5, 9, "F2", gold_light, spacing=1.5)
++    text("QTD", 378, y + 5, 9, "F2", gold_light, "center")
++    text("VALOR UNIT.", 452, y + 5, 9, "F2", gold_light, "right")
++    text("TOTAL", 531, y + 5, 9, "F2", gold_light, "right")
++    y -= 6
++    for index, item in enumerate(items):
++        rows = wrap(item["description"], 11, 292)
++        row_h = max(30, 16 + 14 * len(rows))
++        if y - row_h < 190:
++            break
++        if index % 2 == 0:
++            rect(48, y - row_h, 499, row_h, paper)
++        ty = y - 20
++        for row in rows:
++            text(row, 64, ty, 11, "F1", ink)
++            ty -= 14
++        text(str(item["quantity"]), 378, y - 20, 11, "F1", ink, "center")
++        text(_money(item["unit_price_cents"]), 452, y - 20, 11, "F1", ink, "right")
++        text(_money(item["total_cents"]), 531, y - 20, 11, "F2", olive, "right")
++        y -= row_h
++        hline(48, y, 499, line, 0.6)
++
++    # Totais.
++    y -= 16
++    text("Subtotal", 462, y, 11, "F1", muted, "right")
++    text(_money(quote["subtotal_cents"]), 531, y, 11, "F1", ink, "right")
+     if quote["discount_cents"]:
+-        lines.append((f"Desconto: -{_money(quote['discount_cents'])}", 11, False))
+-    lines.append((f"Total: {_money(quote['total_cents'])}", 13, True))
+-    if quote["notes"]:
+-        lines.append(("", 11, False))
+-        lines.append(("Observações", 12, True))
++        y -= 19
++        text("Desconto", 462, y, 11, "F1", muted, "right")
++        text("-" + _money(quote["discount_cents"]), 531, y, 11, "F1", olive_soft, "right")
++    y -= 14
++    rect(330, y - 34, 217, 42, olive)
++    rect(330, y - 34, 217, 3, gold)
++    text("TOTAL", 348, y - 20, 10, "F2", gold_light, spacing=2)
++    text(_money(quote["total_cents"]), 531, y - 22, 17, "F2", paper, "right")
++    y -= 62
++
++    # Observações.
++    if quote["notes"] and y > 150:
++        text("OBSERVAÇÕES", 48, y, 9, "F2", gold, spacing=2)
++        y -= 18
+         for chunk in str(quote["notes"]).splitlines():
+-            while len(chunk) > 88:
+-                lines.append((chunk[:88], 11, False)); chunk = chunk[88:]
+-            lines.append((chunk, 11, False))
+-    content = []
+-    y = 800
+-    for text, size, bold in lines:
+-        if y < 60:
+-            break
+-        font = "F2" if bold else "F1"
+-        content.append(f"BT /{font} {size} Tf 56 {y} Td ({_pdf_escape(text)}) Tj ET")
+-        y -= size + 7
+-    stream = "\n".join(content).encode("cp1252", "replace")
++            for row in wrap(chunk, 10.5, 499):
++                if y < 118:
++                    break
++                text(row, 48, y, 10.5, "F1", muted)
++                y -= 15
++
++    text("Obrigada pela confiança. Será um prazer cuidar de você.",
++         297.5, 128, 11, "F3", muted, "center")
++
++    # Rodapé com contato e endereço.
++    rect(0, 0, 595, 86, olive)
++    rect(0, 86, 595, 3, gold)
++    text("ALINE MELO  ·  SAÚDE CAPILAR & BEM-ESTAR", 297.5, 58, 10, "F2",
++         gold_light, "center", spacing=1.5)
++    text(CLINIC_ADDRESS, 297.5, 40, 9.5, "F1", cream, "center")
++    text(f"WhatsApp {whatsapp}  ·  Segunda a sexta, das 10h às 18h",
++         297.5, 24, 9.5, "F1", cream, "center")
++
++    stream = "\n".join(ops).encode("cp1252", "replace")
++    logo = base64.b64decode(QUOTE_LOGO_JPEG_B64)
+     objects = [
+         b"<< /Type /Catalog /Pages 2 0 R >>",
+         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+-        b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
++        b"/Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> "
++        b"/XObject << /Im1 8 0 R >> >> /Contents 9 0 R >>",
+         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>",
++        b"<< /Type /XObject /Subtype /Image /Width " + str(QUOTE_LOGO_SIZE[0]).encode() +
++        b" /Height " + str(QUOTE_LOGO_SIZE[1]).encode() +
++        b" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " +
++        str(len(logo)).encode() + b" >>\nstream\n" + logo + b"\nendstream",
+         b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+     ]
+     out = bytearray(b"%PDF-1.4\n")
+@@ -1592,7 +2027,6 @@
+             f"startxref\n{xref}\n%%EOF\n").encode()
+     return bytes(out)
+ 
+-
+ def quote_whatsapp_body(conn, quote):
+     patient = conn.execute("SELECT name FROM patients WHERE id=?",
+                            (quote["patient_id"],)).fetchone()
