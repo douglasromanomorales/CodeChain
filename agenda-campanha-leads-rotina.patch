@@ -1,0 +1,730 @@
+diff -ruN base/app.py work/app.py
+--- base/app.py	2026-12-30 20:17:10.477310156 +0000
++++ work/app.py	2026-12-30 20:57:43.173452196 +0000
+@@ -248,6 +248,7 @@
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     campaign_id INTEGER NOT NULL REFERENCES whatsapp_campaigns(id) ON DELETE CASCADE,
+     patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
++    lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+     name TEXT NOT NULL DEFAULT '',
+     phone TEXT NOT NULL DEFAULT '',
+     status TEXT NOT NULL DEFAULT 'na_fila',
+@@ -617,6 +618,9 @@
+         for col in ("attachment_filename", "attachment_mime", "attachment_data"):
+             if col not in queue_cols:
+                 conn.execute(f"ALTER TABLE message_queue ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
++        recip_cols = {row[1] for row in conn.execute("PRAGMA table_info(whatsapp_campaign_recipients)")}
++        if "lead_id" not in recip_cols:
++            conn.execute("ALTER TABLE whatsapp_campaign_recipients ADD COLUMN lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL")
+         _activate_catalog_once(conn)
+         old_greetings = (
+             "Olá! Que bom falar com você. Sou da equipe de {clinica} e posso te ajudar a agendar ou tirar uma dúvida por aqui.",
+@@ -627,6 +631,7 @@
+                     "whatsapp_triage_enabled": True,
+                     "whatsapp_triage_min_lead_minutes": 30,
+                     "whatsapp_triage_greeting": DEFAULT_TRIAGE_GREETING,
++                    "campaign_leads_routine": default_lead_campaign_routine(),
+                     "whatsapp_triage_schedule": {"0": ["08:00", "18:00"], "1": ["08:00", "18:00"],
+                                                  "2": ["08:00", "18:00"], "3": ["08:00", "18:00"],
+                                                  "4": ["08:00", "18:00"], "5": ["08:00", "13:00"], "6": None}}
+@@ -2276,51 +2281,219 @@
+ 
+ 
+ 
+-def create_whatsapp_campaign(conn, user, payload):
+-    """Campanha manual para base: só consentidos, anexo opcional, fila espaçada."""
++DEFAULT_LEAD_CAMPAIGN_MESSAGES = [
++    "Olá, {nome}! Você falou com a Clínica Aline Melo e não conseguimos concluir seu agendamento. A consulta de avaliação capilar está de R$ 195,00 por R$ 97,50. Quer que eu veja um horário para você?",
++    "Oi, {nome}! Passando para retomar nossa conversa. Na consulta de avaliação, a Aline entende a causa da queda e monta o plano certo para o seu caso. Ela está de R$ 195,00 por R$ 97,50. Posso verificar os horários disponíveis?",
++    "Olá, {nome}! Ainda dá tempo de cuidar do seu cabelo com acompanhamento de perto. A avaliação capilar com tricoscopia está de R$ 195,00 por R$ 97,50. Quer agendar a sua?",
++    "Oi, {nome}! Lembrei de você porque muita gente adia a avaliação e a queda continua avançando. A consulta está de R$ 195,00 por R$ 97,50. Quer que eu reserve um horário?",
++    "Olá, {nome}! Se a queda ou o afinamento ainda te incomodam, o primeiro passo é a consulta de avaliação, de R$ 195,00 por R$ 97,50. Posso te passar os próximos horários?",
++]
++
++
++def default_lead_campaign_routine():
++    """Rotina dos 55 leads não pacientes: 11 por dia útil, 04 a 08/01/2027."""
++    return {
++        "enabled": True,
++        "start_date": "2027-01-04",
++        "end_date": "2027-01-08",
++        "send_time": "10:00",
++        "daily_limit": 11,
++        "weekdays_only": True,
++        "messages": list(DEFAULT_LEAD_CAMPAIGN_MESSAGES),
++        "attachment": {"filename": "", "mime": "", "data": ""},
++        "last_run_date": "",
++        "finished_at": "",
++    }
++
++
++def _campaign_first_name(name):
++    full = _validate_full_name(name or "")
++    if full:
++        return full.split(" ")[0]
++    raw = _clean_text(name or "", 60).strip(" .!?,;:")
++    if raw and " " not in raw and raw.isalpha() and len(raw) >= 2 \
++            and _fold(raw) not in ("contato", "whatsapp", "clinica", "paciente", "lead"):
++        return raw
++    return ""
++
++
++def _campaign_body(message, name):
++    first = _campaign_first_name(name)
++    if first:
++        return message.replace("{nome_completo}", _validate_full_name(name)).replace("{nome}", first)
++    body = message.replace(", {nome}", "").replace(" {nome}", "")
++    return body.replace("{nome_completo}", "").replace("{nome}", "").strip()
++
++
++def _norm_phone_safe(raw):
++    try:
++        return normalize_phone_br(raw or "")
++    except Exception:
++        return ""
++
++
++def _already_campaigned_phones(conn):
++    """Telefones que já entraram em campanha: nunca recebem de novo."""
++    phones = set()
++    for row in conn.execute(
++            "SELECT phone FROM whatsapp_campaign_recipients WHERE status IN ('na_fila','enviado')"):
++        phone = _norm_phone_safe(row[0])
++        if phone:
++            phones.add(phone)
++    for row in conn.execute(
++            "SELECT recipient FROM message_queue WHERE template_key='campanha_whatsapp'"):
++        phone = _norm_phone_safe(row[0])
++        if phone:
++            phones.add(phone)
++    return phones
++
++
++def lead_campaign_candidates(conn, limit=None):
++    """Leads não pacientes aguardando follow-up, sem repetir ninguém.
++
++    É o público dos 55: conversou com a clínica, a equipe assumiu
++    (automação pausada), não virou paciente e não agendou. Ficam fora
++    quem pediu para parar (opt-out), quem já é paciente pelo telefone,
++    quem já recebeu campanha e telefones duplicados ou inválidos.
++    """
++    patient_phones = {_norm_phone_safe(r[0]) for r in conn.execute(
++        "SELECT phone FROM patients WHERE phone!=''")}
++    patient_phones.discard("")
++    opted_out = {_norm_phone_safe(r[0]) for r in conn.execute(
++        "SELECT phone FROM whatsapp_conversations WHERE opted_out=1")}
++    opted_out.discard("")
++    already = _already_campaigned_phones(conn)
++    rows = conn.execute(
++        "SELECT * FROM leads WHERE patient_id IS NULL AND human_takeover=1"
++        " AND status NOT IN ('agendado','perdido') AND phone!=''"
++        " AND lower(COALESCE(consent_status,'')) NOT IN"
++        " ('optout','opt_out','recusou','sem_consentimento','nao_autorizou')"
++        " ORDER BY created_at ASC, id ASC").fetchall()
++    candidates, seen = [], set()
++    for lead in rows:
++        phone = _norm_phone_safe(lead["phone"])
++        if not phone or len(phone) < 12:
++            continue
++        if phone in seen or phone in already or phone in patient_phones or phone in opted_out:
++            continue
++        seen.add(phone)
++        candidates.append((lead, phone))
++        if limit and len(candidates) >= limit:
++            break
++    return candidates
++
++
++def _validate_campaign_attachment(att):
+     import base64 as _b64
++    att = att or {}
++    filename = str(att.get("filename") or "")[:120]
++    mime = str(att.get("mime") or "")
++    data = str(att.get("data") or "")
++    if not data:
++        return "", "", ""
++    if mime not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
++        raise ApiError(400, "Anexo aceito: imagem JPG, PNG, WEBP ou PDF.")
++    try:
++        raw = _b64.b64decode(data, validate=True)
++    except Exception:
++        raise ApiError(400, "Arquivo anexo inválido.")
++    if len(raw) > 5 * 1024 * 1024:
++        raise ApiError(400, "Anexo maior que 5 MB.")
++    return filename, mime, data
++
++
++def create_whatsapp_campaign(conn, user, payload):
++    """Campanha manual ou rotina: pacientes consentidos ou leads não pacientes.
++
++    Leads: próximos N sem repetir (padrão 11), mensagem variando entre as
++    versões informadas e envios espaçados na fila.
++    """
++    audience = str(payload.get("audience") or "consentidos")
++    messages = [str(m).strip() for m in (payload.get("messages") or []) if str(m).strip()]
+     message = str(payload.get("message") or "").strip()
++    if messages and not message:
++        message = messages[0]
++    if not message and audience in ("leads_nao_pacientes", "leads_rotina"):
++        messages = list(DEFAULT_LEAD_CAMPAIGN_MESSAGES)
++        message = messages[0]
+     if not message:
+         raise ApiError(400, "Escreva a mensagem da campanha.")
+-    if len(message) > 2000:
++    if len(message) > 2000 or any(len(m) > 2000 for m in messages):
+         raise ApiError(400, "Mensagem muito longa (máximo 2000 caracteres).")
+-    audience = str(payload.get("audience") or "consentidos")
+-    att = payload.get("attachment") or {}
+-    filename = str(att.get("filename") or "")[:120]
+-    mime = str(att.get("mime") or "")
+-    data = str(att.get("data") or "")
+-    if data:
+-        if mime not in ("image/jpeg","image/png","image/webp","application/pdf"):
+-            raise ApiError(400, "Anexo aceito: imagem JPG, PNG, WEBP ou PDF.")
+-        try:
+-            raw = _b64.b64decode(data, validate=True)
+-        except Exception:
+-            raise ApiError(400, "Arquivo anexo inválido.")
+-        if len(raw) > 5*1024*1024:
+-            raise ApiError(400, "Anexo maior que 5 MB.")
+-    else:
+-        filename = mime = ""
++    if not messages:
++        messages = [message]
++    filename, mime, data = _validate_campaign_attachment(payload.get("attachment"))
++    try:
++        limit = int(payload.get("limit") or payload.get("daily_limit") or 11)
++    except (TypeError, ValueError):
++        limit = 11
++    limit = max(1, min(limit, 50))
++    try:
++        spacing = int(payload.get("spacing_seconds") or 0)
++    except (TypeError, ValueError):
++        spacing = 0
++
++    ts = now_iso()
++    queued = skipped = 0
++    if audience in ("leads_nao_pacientes", "leads_rotina"):
++        candidates = lead_campaign_candidates(conn, limit=limit)
++        remaining_before = len(lead_campaign_candidates(conn))
++        # Varia a versão conforme quantos já receberam, para não repetir
++        # a mesma abordagem em sequência entre os lotes dos dias.
++        offset = len(_already_campaigned_phones(conn))
++        cur = conn.execute(
++            "INSERT INTO whatsapp_campaigns (title,message,attachment_filename,attachment_mime,audience,total_selected,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)",
++            (str(payload.get("title") or "Follow-up leads não pacientes")[:120],
++             message, filename, mime, audience, len(candidates),
++             user["id"] if user else None, ts))
++        campaign_id = cur.lastrowid
++        spacing = spacing or 90
++        for index, (lead, phone) in enumerate(candidates):
++            variant = messages[(offset + index) % len(messages)]
++            body = _campaign_body(variant, lead["name"])
++            scheduled = (now_dt() + timedelta(seconds=queued * spacing)).isoformat(timespec="seconds")
++            queue_id = enqueue_message(
++                conn, patient_id=None, channel="whatsapp", recipient=phone,
++                template_key="campanha_whatsapp", body=body, scheduled_at=scheduled,
++                dedupe_key=f"campanha-lead:{lead['id']}",
++                attachment_filename=filename, attachment_mime=mime, attachment_data=data)
++            queued += 1
++            conn.execute(
++                "INSERT INTO whatsapp_campaign_recipients (campaign_id,patient_id,lead_id,name,phone,status,reason,queue_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
++                (campaign_id, None, lead["id"], lead["name"], phone, "na_fila", "", queue_id, ts))
++        conn.execute("UPDATE whatsapp_campaigns SET total_queued=?,total_skipped=? WHERE id=?",
++                     (queued, skipped, campaign_id))
++        audit(conn, user["id"] if user else None, "campanha_whatsapp_criada",
++              "whatsapp_campaigns", campaign_id,
++              {"audience": audience, "queued": queued, "skipped": skipped,
++               "attachment": filename, "variants": len(messages)})
++        return {"campaign_id": campaign_id, "selected": len(candidates),
++                "queued": queued, "skipped": skipped,
++                "remaining": max(remaining_before - queued, 0)}
++
+     if audience == "selecionados":
+         ids = []
+         for value in payload.get("patient_ids") or []:
+-            try: ids.append(int(value))
+-            except Exception: pass
++            try:
++                ids.append(int(value))
++            except Exception:
++                pass
+         if not ids:
+             raise ApiError(400, "Selecione ao menos um cliente.")
+-        marks = ",".join("?"*len(ids))
++        marks = ",".join("?" * len(ids))
+         rows = conn.execute(f"SELECT * FROM patients WHERE id IN ({marks}) ORDER BY name", ids).fetchall()
+     else:
+         audience = "consentidos"
+         rows = conn.execute("SELECT * FROM patients WHERE consent_whatsapp=1 AND phone!='' ORDER BY name").fetchall()
+-    ts = now_iso()
+     cur = conn.execute(
+         "INSERT INTO whatsapp_campaigns (title,message,attachment_filename,attachment_mime,audience,total_selected,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)",
+-        (str(payload.get("title") or "Campanha WhatsApp")[:120], message, filename, mime, audience, len(rows), user["id"] if user else None, ts))
++        (str(payload.get("title") or "Campanha WhatsApp")[:120], message, filename, mime,
++         audience, len(rows), user["id"] if user else None, ts))
+     campaign_id = cur.lastrowid
+-    queued = skipped = 0
+     seen = set()
++    spacing = spacing or 20
+     for index, patient in enumerate(rows):
+-        phone = normalize_phone_br(patient["phone"] or "")
++        phone = _norm_phone_safe(patient["phone"])
+         reason = ""
+         if not patient["consent_whatsapp"]:
+             reason = "Sem consentimento de WhatsApp"
+@@ -2334,9 +2507,9 @@
+                          (campaign_id, patient["id"], patient["name"], phone, "ignorado", reason, ts))
+             continue
+         seen.add(phone)
+-        first = (patient["name"] or "").strip().split(" ")[0]
+-        body = message.replace("{nome}", first).replace("{nome_completo}", patient["name"] or "")
+-        scheduled = (now_dt() + timedelta(seconds=queued*20)).isoformat(timespec="seconds")
++        variant = messages[index % len(messages)]
++        body = _campaign_body(variant, patient["name"])
++        scheduled = (now_dt() + timedelta(seconds=queued * spacing)).isoformat(timespec="seconds")
+         queue_id = enqueue_message(conn, patient_id=patient["id"], channel="whatsapp", recipient=phone,
+             template_key="campanha_whatsapp", body=body, scheduled_at=scheduled,
+             dedupe_key=f"campanha:{campaign_id}:{patient['id']}",
+@@ -2349,6 +2522,121 @@
+           {"audience": audience, "queued": queued, "skipped": skipped, "attachment": filename})
+     return {"campaign_id": campaign_id, "selected": len(rows), "queued": queued, "skipped": skipped}
+ 
++
++def lead_campaign_routine(conn):
++    config = get_setting(conn, "campaign_leads_routine", None)
++    if not isinstance(config, dict):
++        config = default_lead_campaign_routine()
++    merged = default_lead_campaign_routine()
++    merged.update({k: v for k, v in config.items() if v is not None})
++    if not isinstance(merged.get("attachment"), dict):
++        merged["attachment"] = {"filename": "", "mime": "", "data": ""}
++    if not merged.get("messages"):
++        merged["messages"] = list(DEFAULT_LEAD_CAMPAIGN_MESSAGES)
++    return merged
++
++
++def save_lead_campaign_routine(conn, user, payload):
++    config = lead_campaign_routine(conn)
++    for key in ("enabled", "weekdays_only"):
++        if key in payload:
++            config[key] = bool(payload[key])
++    for key in ("start_date", "end_date", "send_time"):
++        if payload.get(key):
++            config[key] = str(payload[key])[:10] if key.endswith("date") else str(payload[key])[:5]
++    if payload.get("daily_limit") is not None:
++        try:
++            config["daily_limit"] = max(1, min(int(payload["daily_limit"]), 20))
++        except (TypeError, ValueError):
++            raise ApiError(400, "Quantidade por dia inválida.")
++    messages = payload.get("messages")
++    if isinstance(messages, str):
++        messages = [m.strip() for m in re.split(r"\n-{3,}\n", messages) if m.strip()]
++    if messages:
++        cleaned = [str(m).strip() for m in messages if str(m).strip()]
++        if not cleaned or any(len(m) > 2000 for m in cleaned):
++            raise ApiError(400, "Mensagens da rotina inválidas.")
++        config["messages"] = cleaned
++    att = payload.get("attachment") or {}
++    if att.get("data"):
++        filename, mime, data = _validate_campaign_attachment(att)
++        config["attachment"] = {"filename": filename, "mime": mime, "data": data}
++    if config["enabled"] and not config["attachment"].get("data"):
++        raise ApiError(400, "Anexe a imagem da rotina antes de ativar.")
++    conn.execute(
++        "INSERT INTO settings (key,value_json,updated_at) VALUES ('campaign_leads_routine',?,?)"
++        " ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
++        (json.dumps(config, ensure_ascii=False), now_iso()))
++    audit(conn, user["id"] if user else None, "campanha_leads_rotina_salva",
++          "settings", None,
++          {"enabled": config["enabled"], "start_date": config["start_date"],
++           "end_date": config["end_date"], "daily_limit": config["daily_limit"],
++           "attachment": config["attachment"].get("filename", "")})
++    return lead_campaign_routine_status(conn)
++
++
++def lead_campaign_routine_status(conn):
++    config = lead_campaign_routine(conn)
++    remaining = len(lead_campaign_candidates(conn))
++    sent_or_queued = conn.execute(
++        "SELECT COUNT(*) FROM whatsapp_campaign_recipients"
++        " WHERE lead_id IS NOT NULL AND status IN ('na_fila','enviado')").fetchone()[0]
++    public = {k: v for k, v in config.items() if k != "attachment"}
++    public["attachment_filename"] = config["attachment"].get("filename", "")
++    public["has_attachment"] = bool(config["attachment"].get("data"))
++    public["remaining"] = remaining
++    public["sent_or_queued"] = sent_or_queued
++    return public
++
++
++def run_lead_campaign_routine(conn, current=None):
++    """Lote do dia da rotina de leads. Retorna quantos entraram na fila.
++
++    11 por dia útil a partir de 04/01/2027 (fecha os 55 em 08/01).
++    Se um dia for perdido, continua no próximo dia útil até acabar,
++    sempre 11 por dia e sem repetir quem já recebeu.
++    """
++    config = lead_campaign_routine(conn)
++    if not config.get("enabled") or not config["attachment"].get("data"):
++        return 0
++    current = current or now_dt()
++    today = current.date().isoformat()
++    if today < str(config.get("start_date") or "2027-01-04"):
++        return 0
++    if config.get("weekdays_only", True) and current.weekday() >= 5:
++        return 0
++    if config.get("last_run_date") == today:
++        return 0
++    send_time = str(config.get("send_time") or "10:00")
++    if current.strftime("%H:%M") < send_time:
++        return 0
++    if not lead_campaign_candidates(conn, limit=1):
++        config["enabled"] = False
++        config["finished_at"] = now_iso()
++        conn.execute(
++            "INSERT INTO settings (key,value_json,updated_at) VALUES ('campaign_leads_routine',?,?)"
++            " ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
++            (json.dumps(config, ensure_ascii=False), now_iso()))
++        return 0
++    result = create_whatsapp_campaign(conn, None, {
++        "title": "Rotina follow-up leads não pacientes",
++        "audience": "leads_rotina",
++        "messages": config["messages"],
++        "limit": config.get("daily_limit") or 11,
++        "attachment": config["attachment"],
++        "spacing_seconds": 90,
++    })
++    config["last_run_date"] = today
++    if result.get("remaining", 0) <= 0:
++        config["enabled"] = False
++        config["finished_at"] = now_iso()
++    conn.execute(
++        "INSERT INTO settings (key,value_json,updated_at) VALUES ('campaign_leads_routine',?,?)"
++        " ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
++        (json.dumps(config, ensure_ascii=False), now_iso()))
++    return result["queued"]
++
++
+ def quote_whatsapp_body(conn, quote):
+     patient = conn.execute("SELECT name FROM patients WHERE id=?",
+                            (quote["patient_id"],)).fetchone()
+@@ -4315,6 +4603,14 @@
+                                   "next_session": nxt if nxt <= row["sessions_total"] else None,
+                                   "label": f"{row['package_name']} ({row['sessions_used']} de {row['sessions_total']} realizadas)"})
+                 return self.send_json(200, {"items": items})
++            if path == "/api/campaigns/whatsapp/routine" and self.command == "GET":
++                return self.send_json(200, {"routine": lead_campaign_routine_status(conn)})
++            if path == "/api/campaigns/whatsapp/routine" and self.command in ("PUT", "POST"):
++                if not can_access(user, "POST", "automations"):
++                    raise ApiError(403, "Sem permissão para esta ação.")
++                result = save_lead_campaign_routine(conn, user, self.read_json())
++                conn.commit()
++                return self.send_json(200, {"routine": result})
+             if path == "/api/campaigns/whatsapp" and self.command == "POST":
+                 if not can_access(user, "POST", "automations"):
+                     raise ApiError(403, "Sem permissão para esta ação.")
+diff -ruN base/static/app.js work/static/app.js
+--- base/static/app.js	2026-12-30 20:39:47.365477580 +0000
++++ work/static/app.js	2026-12-30 20:57:56.752291310 +0000
+@@ -2292,16 +2292,17 @@
+   const card = document.createElement("div");
+   card.className = "card"; card.style.marginTop = "18px";
+   card.innerHTML = "<h3>Campanha no WhatsApp para a base</h3>" +
+-    "<p class=\"muted\">Anexe uma imagem ou PDF, escreva a mensagem e escolha quem recebe. Só entra quem autorizou WhatsApp. Use {nome} para personalizar. Os envios saem espaçados na fila.</p>" +
++    "<p class=\"muted\">Anexe uma imagem ou PDF, escreva a mensagem e escolha quem recebe. Pacientes: só quem autorizou WhatsApp. Leads não pacientes: próximos 11 sem repetir quem já recebeu, com a mensagem variando. Use {nome} para personalizar. Os envios saem espaçados na fila.</p>" +
+     "<form id=\"campaign-form\"><div class=\"form-grid\">" +
+-    "<label class=\"field field-full\"><span>Mensagem</span><textarea name=\"message\" rows=\"4\" required placeholder=\"Olá, {nome}! Temos uma novidade para você...\"></textarea></label>" +
++    "<label class=\"field field-full\"><span>Mensagem (para leads, deixe vazio para usar as versões variadas da rotina)</span><textarea name=\"message\" rows=\"4\" placeholder=\"Olá, {nome}! Temos uma novidade para você...\"></textarea></label>" +
+     "<label class=\"field\"><span>Imagem ou PDF (opcional, até 5 MB)</span><input type=\"file\" name=\"attachment\" accept=\"image/jpeg,image/png,image/webp,application/pdf\"></label>" +
+-    "<label class=\"field\"><span>Enviar para</span><select name=\"audience\"><option value=\"consentidos\">Todos que autorizaram WhatsApp</option><option value=\"selecionados\">Clientes selecionados abaixo</option></select></label>" +
++    "<label class=\"field\"><span>Enviar para</span><select name=\"audience\"><option value=\"consentidos\">Todos que autorizaram WhatsApp</option><option value=\"selecionados\">Clientes selecionados abaixo</option><option value=\"leads_nao_pacientes\">Leads não pacientes, próximos 11 sem repetir</option></select></label>" +
+     "</div><div id=\"campaign-patients\" style=\"max-height:220px;overflow:auto;margin:12px 0\"></div>" +
+     "<p class=\"form-error\" id=\"campaign-error\" role=\"alert\" hidden></p>" +
+     "<div id=\"campaign-confirm\" hidden style=\"border:1px solid var(--border,#d8dee9);border-radius:12px;padding:14px;margin:12px 0\"></div>" +
+     "<div style=\"display:flex;justify-content:flex-end\"><button class=\"btn btn-primary\" type=\"submit\">Enviar campanha</button></div></form>" +
+-    "<div id=\"campaign-history\" style=\"margin-top:14px\"></div>";
++    "<div id=\"campaign-history\" style=\"margin-top:14px\"></div>" +
++    "<div id=\"campaign-routine\" style=\"margin-top:18px;border-top:1px solid var(--border,#d8dee9);padding-top:14px\"></div>";
+   box.appendChild(card);
+   try {
+     const data = await api("/api/patients?limit=500");
+@@ -2312,6 +2313,7 @@
+       (pt.consent_whatsapp ? "" : " · sem autorização, será ignorado") + "</small></label>").join("") || "<p class=\"muted\">Nenhum cliente na base.</p>";
+   } catch (e) { $("#campaign-patients", card).innerHTML = "<p class=\"muted\">Não foi possível carregar os clientes.</p>"; }
+   loadCampaignHistory(card);
++  renderLeadRoutine(card);
+   let campaignConfirmed = false;
+   $("#campaign-form", card).addEventListener("input", () => {
+     campaignConfirmed = false;
+@@ -2331,7 +2333,9 @@
+       const panel = $("#campaign-confirm", card);
+       const audienceText = audience === "consentidos"
+         ? "Todos os clientes que autorizaram WhatsApp"
+-        : ids.length + " cliente(s) selecionado(s) (sem autorização ou telefone válido serão ignorados)";
++        : audience === "leads_nao_pacientes"
++          ? "Próximos 11 leads não pacientes que ainda não receberam campanha"
++          : ids.length + " cliente(s) selecionado(s) (sem autorização ou telefone válido serão ignorados)";
+       panel.innerHTML = "<strong>Confirmar envio da campanha?</strong>" +
+         "<p class=\"muted\">Enviar para: " + esc(audienceText) + "<br>Anexo: " +
+         esc(fileCheck ? fileCheck.name : "sem anexo") + "</p>" +
+@@ -2360,7 +2364,7 @@
+       }
+       const result = await api("/api/campaigns/whatsapp", { method: "POST", body: {
+         message: form.elements.message.value, audience: audience, patient_ids: ids, attachment: attachment } });
+-      toast("Campanha na fila", result.queued + " envio(s) enfileirado(s), " + result.skipped + " ignorado(s) sem autorização ou telefone válido.");
++      toast("Campanha na fila", result.queued + " envio(s) enfileirado(s), " + result.skipped + " ignorado(s)." + (result.remaining != null ? " Restam " + result.remaining + " lead(s) sem receber." : ""));
+       campaignConfirmed = false;
+       form.reset(); loadQueue(); loadCampaignHistory(card);
+     } catch (e) { campaignConfirmed = false; err.textContent = e.message; err.hidden = false; }
+@@ -2368,6 +2372,57 @@
+   });
+ }
+ 
++
++async function renderLeadRoutine(card) {
++  const box = $("#campaign-routine", card);
++  if (!box) return;
++  let routine = null;
++  try { routine = (await api("/api/campaigns/whatsapp/routine")).routine; } catch (e) {}
++  if (!routine) { box.innerHTML = ""; return; }
++  const messages = (routine.messages || []).join("\n---\n");
++  box.innerHTML = "<h4>Rotina automática: leads não pacientes</h4>" +
++    "<p class=\"muted\">" + routine.daily_limit + " por dia útil às " + esc(routine.send_time) +
++    ", de " + esc(String(routine.start_date).split("-").reverse().join("/")) +
++    " a " + esc(String(routine.end_date).split("-").reverse().join("/")) +
++    ", sem repetir quem já recebeu. Restam " + routine.remaining +
++    " lead(s); já entraram na fila " + routine.sent_or_queued + "." +
++    (routine.has_attachment ? " Imagem atual: " + esc(routine.attachment_filename) + "." : " Falta anexar a imagem para a rotina rodar.") + "</p>" +
++    "<form id=\"routine-form\"><div class=\"form-grid\">" +
++    "<label class=\"field\"><span>Rotina ativa</span><select name=\"enabled\"><option value=\"1\"" + (routine.enabled ? " selected" : "") + ">Ativa</option><option value=\"0\"" + (!routine.enabled ? " selected" : "") + ">Pausada</option></select></label>" +
++    "<label class=\"field\"><span>Início</span><input type=\"date\" name=\"start_date\" value=\"" + esc(routine.start_date) + "\"></label>" +
++    "<label class=\"field\"><span>Fim previsto</span><input type=\"date\" name=\"end_date\" value=\"" + esc(routine.end_date) + "\"></label>" +
++    "<label class=\"field\"><span>Horário</span><input type=\"time\" name=\"send_time\" value=\"" + esc(routine.send_time) + "\"></label>" +
++    "<label class=\"field\"><span>Quantidade por dia</span><input type=\"number\" name=\"daily_limit\" min=\"1\" max=\"20\" value=\"" + esc(routine.daily_limit) + "\"></label>" +
++    "<label class=\"field\"><span>Imagem da rotina (JPG, PNG ou WEBP)</span><input type=\"file\" name=\"attachment\" accept=\"image/jpeg,image/png,image/webp\"></label>" +
++    "<label class=\"field field-full\"><span>Mensagens variadas (separe cada versão com uma linha ---)</span><textarea name=\"messages\" rows=\"10\">" + esc(messages) + "</textarea></label>" +
++    "</div><p class=\"form-error\" id=\"routine-error\" role=\"alert\" hidden></p>" +
++    "<div style=\"display:flex;justify-content:flex-end\"><button class=\"btn btn-primary\" type=\"submit\">Salvar rotina</button></div></form>";
++  $("#routine-form", box).addEventListener("submit", async (event) => {
++    event.preventDefault();
++    const form = event.target, err = $("#routine-error", box);
++    err.hidden = true;
++    try {
++      let attachment = null;
++      const file = form.elements.attachment.files[0];
++      if (file) {
++        if (file.size > 5*1024*1024) throw new Error("Imagem maior que 5 MB.");
++        const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
++        attachment = { filename: file.name, mime: file.type, data: String(dataUrl).split(",")[1] };
++      }
++      const result = await api("/api/campaigns/whatsapp/routine", { method: "PUT", body: {
++        enabled: form.elements.enabled.value === "1",
++        start_date: form.elements.start_date.value,
++        end_date: form.elements.end_date.value,
++        send_time: form.elements.send_time.value,
++        daily_limit: Number(form.elements.daily_limit.value),
++        messages: form.elements.messages.value,
++        attachment: attachment } });
++      toast("Rotina salva", result.routine.daily_limit + " lead(s) por dia útil, restam " + result.routine.remaining + ".");
++      renderLeadRoutine(card);
++    } catch (e) { err.textContent = e.message; err.hidden = false; }
++  });
++}
++
+ async function loadCampaignHistory(card) {
+   try {
+     const data = await api("/api/campaigns/whatsapp");
+diff -ruN base/tests/test_app.py work/tests/test_app.py
+--- base/tests/test_app.py	2026-12-30 20:39:50.643299678 +0000
++++ work/tests/test_app.py	2026-12-30 20:59:20.453004907 +0000
+@@ -1160,3 +1160,117 @@
+                        "Confirmar envio", "Voltar e revisar",
+                        "campaignConfirmed", "form.requestSubmit()"):
+             self.assertIn(marker, js)
++
++    def test_39_campanha_leads_nao_pacientes_sem_repetir(self):
++        import base64 as _b64
++        self.login()
++        _, pat, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Ja Cadastrada", "phone": "11971110001",
++            "consent_whatsapp": True})
++        conn = agenda.connect(self.db_path)
++        ts = agenda.now_iso()
++        # 55 leads não pacientes com automação pausada (equipe assumiu)
++        for i in range(55):
++            conn.execute(
++                "INSERT INTO leads (name,phone,source,status,stage,consent_status,"
++                "human_takeover,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
++                (f"Lead Teste {i:02d} Silva", f"1197000{i:04d}", "WhatsApp",
++                 "em_triagem", "humano", "interacao_iniciada_pela_pessoa", 1, ts, ts))
++        # Fora do público: paciente vinculado, opt-out, já paciente pelo
++        # telefone, automação ativa e telefone duplicado.
++        conn.execute(
++            "INSERT INTO leads (name,phone,status,human_takeover,patient_id,created_at,updated_at)"
++            " VALUES ('Ja Paciente','11971110002','em_triagem',1,?,?,?)",
++            (pat["item"]["id"], ts, ts))
++        conn.execute(
++            "INSERT INTO leads (name,phone,status,human_takeover,created_at,updated_at)"
++            " VALUES ('Mesmo Telefone Paciente','11971110001','em_triagem',1,?,?)", (ts, ts))
++        conn.execute(
++            "INSERT INTO leads (name,phone,status,human_takeover,created_at,updated_at)"
++            " VALUES ('Pediu Para Parar','11971110003','em_triagem',1,?,?)", (ts, ts))
++        conn.execute(
++            "INSERT INTO whatsapp_conversations (phone,opted_out,created_at,updated_at)"
++            " VALUES ('5511971110003',1,?,?)", (ts, ts))
++        conn.execute(
++            "INSERT INTO leads (name,phone,status,human_takeover,created_at,updated_at)"
++            " VALUES ('Automacao Ativa','11971110004','em_triagem',0,?,?)", (ts, ts))
++        conn.execute(
++            "INSERT INTO leads (name,phone,status,human_takeover,created_at,updated_at)"
++            " VALUES ('Duplicado Um','11970000000','em_triagem',1,?,?)", (ts, ts))
++        conn.commit(); conn.close()
++
++        img = _b64.b64encode(b"\xff\xd8\xff\xe0fake-jpeg").decode()
++        bodies = []
++        for dia in range(5):
++            status, data, _ = self.request("POST", "/api/campaigns/whatsapp", {
++                "audience": "leads_nao_pacientes", "limit": 11,
++                "attachment": {"filename": "arte-aline.jpg", "mime": "image/jpeg", "data": img}})
++            self.assertEqual(status, 201, data)
++            self.assertEqual(data["queued"], 11, f"dia {dia}")
++            self.assertEqual(data["remaining"], 55 - 11 * (dia + 1))
++        # Sexto lote: ninguém sobra, ninguém repete.
++        status, data, _ = self.request("POST", "/api/campaigns/whatsapp", {
++            "audience": "leads_nao_pacientes", "limit": 11,
++            "attachment": {"filename": "arte-aline.jpg", "mime": "image/jpeg", "data": img}})
++        self.assertEqual((data["queued"], data["remaining"]), (0, 0))
++
++        conn = agenda.connect(self.db_path)
++        rows = conn.execute(
++            "SELECT recipient,body,attachment_filename FROM message_queue"
++            " WHERE template_key='campanha_whatsapp' AND patient_id IS NULL").fetchall()
++        self.assertEqual(len(rows), 55)
++        self.assertEqual(len({r["recipient"] for r in rows}), 55)
++        self.assertTrue(all(r["attachment_filename"] == "arte-aline.jpg" for r in rows))
++        bodies = [r["body"] for r in rows]
++        # Mensagem varia entre as versões e cita só a consulta.
++        self.assertGreaterEqual(len({b.split("!")[1][:40] for b in bodies}), 4)
++        self.assertTrue(all("R$ 97,50" in b for b in bodies))
++        self.assertTrue(all("PARAR" not in b for b in bodies))
++        recips = conn.execute(
++            "SELECT COUNT(*) FROM whatsapp_campaign_recipients WHERE lead_id IS NOT NULL").fetchone()[0]
++        self.assertEqual(recips, 55)
++        conn.close()
++
++    def test_40_rotina_leads_11_por_dia_04_a_08_janeiro(self):
++        import base64 as _b64
++        from datetime import datetime
++        self.login()
++        img = _b64.b64encode(b"\xff\xd8\xff\xe0fake-jpeg").decode()
++        status, data, _ = self.request("PUT", "/api/campaigns/whatsapp/routine", {
++            "enabled": True, "start_date": "2027-01-04", "end_date": "2027-01-08",
++            "send_time": "10:00", "daily_limit": 11,
++            "attachment": {"filename": "arte-aline.jpg", "mime": "image/jpeg", "data": img}})
++        self.assertEqual(status, 200, data)
++        self.assertEqual(data["routine"]["daily_limit"], 11)
++        self.assertTrue(data["routine"]["has_attachment"])
++        self.assertNotIn("data", str(data["routine"].get("attachment", "")))
++
++        conn = agenda.connect(self.db_path)
++        # Zera o histórico do teste anterior para provar a rotina do zero.
++        conn.execute("DELETE FROM whatsapp_campaign_recipients WHERE lead_id IS NOT NULL")
++        conn.execute("DELETE FROM message_queue WHERE dedupe_key LIKE 'campanha-lead:%'")
++        conn.commit()
++        tz = agenda.app_tz()
++        # Antes do início e antes do horário: nada sai.
++        self.assertEqual(agenda.run_lead_campaign_routine(
++            conn, datetime(2027, 1, 3, 11, 0, tzinfo=tz)), 0)
++        self.assertEqual(agenda.run_lead_campaign_routine(
++            conn, datetime(2027, 1, 4, 9, 0, tzinfo=tz)), 0)
++        conn.commit()
++        # 04 a 08/01 (seg a sex): 11 por dia, uma vez por dia.
++        for dia in range(4, 9):
++            queued = agenda.run_lead_campaign_routine(
++                conn, datetime(2027, 1, dia, 10, 5, tzinfo=tz))
++            conn.commit()
++            self.assertEqual(queued, 11, f"dia {dia}/01")
++            again = agenda.run_lead_campaign_routine(
++                conn, datetime(2027, 1, dia, 15, 0, tzinfo=tz))
++            conn.commit()
++            self.assertEqual(again, 0, "não roda duas vezes no mesmo dia")
++        status = agenda.lead_campaign_routine_status(conn)
++        self.assertEqual(status["remaining"], 0)
++        conn.close()
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        for marker in ("leads_nao_pacientes", "campaign-routine",
++                       "/api/campaigns/whatsapp/routine", "Rotina automática"):
++            self.assertIn(marker, js)
+diff -ruN base/whatsapp-service/src/index.js work/whatsapp-service/src/index.js
+--- base/whatsapp-service/src/index.js	2026-12-30 20:57:22.006315985 +0000
++++ work/whatsapp-service/src/index.js	2026-12-30 20:57:49.746594810 +0000
+@@ -348,6 +348,7 @@
+ 
+ async function handleSend(req, res) {
+   const body = await readJsonBody(req);
++  if (body && body.__too_large) return sendJson(res,413,{ok:false,error:'payload_too_large',detail:'Anexo grande demais para o serviço de WhatsApp.'});
+   if (!body || typeof body !== 'object') return sendJson(res,400,{ok:false,error:'invalid_json',detail:'Corpo da requisição inválido.'});
+   const to = body.to || body.phone || body.jid;
+   const message = body.message || body.text;
+@@ -387,16 +388,20 @@
+   return new Promise((resolve) => {
+     const chunks = [];
+     let size = 0;
++    let tooLarge = false;
+     req.on('data', (chunk) => {
+       size += chunk.length;
+       if (size > MAX_BODY_BYTES) {
+-        req.destroy();
+-        resolve(null);
++        // Não destrói a conexão: drena o corpo e responde 413 limpo,
++        // em vez de "connection reset" na fila de mensagens.
++        tooLarge = true;
++        chunks.length = 0;
+         return;
+       }
+-      chunks.push(chunk);
++      if (!tooLarge) chunks.push(chunk);
+     });
+     req.on('end', () => {
++      if (tooLarge) return resolve({ __too_large: true });
+       if (chunks.length === 0) return resolve({});
+       try {
+         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+diff -ruN base/worker.py work/worker.py
+--- base/worker.py	2026-12-30 20:16:57.037952023 +0000
++++ work/worker.py	2026-12-30 20:57:46.872237926 +0000
+@@ -124,6 +124,13 @@
+ def generate_messages(conn):
+     """Gera lembretes, aniversario, cobranca e reativacao (com deduplicacao)."""
+     generated = 0
++    # Rotina de follow-up dos leads não pacientes: 11 por dia útil
++    # a partir de 04/01/2027, sem repetir quem já recebeu.
++    try:
++        generated += agenda.run_lead_campaign_routine(conn)
++    except Exception:
++        import traceback
++        traceback.print_exc()
+     # Oferta de encaixe vencida volta para a fila e chama o próximo.
+     agenda.expire_waitlist_offers(conn)
+     current = agenda.now_dt()
+@@ -279,6 +286,10 @@
+                 (status, attempts, str(exc)[:500],
+                  retry_at.isoformat(timespec="seconds"),
+                  agenda.now_iso(), row["id"]))
++            if status == "erro":
++                conn.execute(
++                    "UPDATE whatsapp_campaign_recipients SET status='erro', reason=?"
++                    " WHERE queue_id=?", (str(exc)[:500], row["id"]))
+             result["errors"] += 1
+         else:
+             external_id = str((sent or {}).get("messageId") or "") \
+@@ -291,6 +302,9 @@
+                 "UPDATE message_queue SET status='enviado', attempts=attempts+1,"
+                 " last_error='', sent_at=?, external_message_id=?, updated_at=? WHERE id=?",
+                 (agenda.now_iso(), external_id, agenda.now_iso(), row["id"]))
++            conn.execute(
++                "UPDATE whatsapp_campaign_recipients SET status='enviado', reason=''"
++                " WHERE queue_id=?", (row["id"],))
+             result["sent"] += 1
+         conn.commit()
+ 
