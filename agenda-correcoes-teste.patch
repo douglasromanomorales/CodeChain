@@ -1,0 +1,738 @@
+--- a/app.py
++++ b/app.py
+@@ -3505,6 +3505,32 @@
+         self.message = message
+ 
+ 
++def clean_imported_text(value):
++    """Importacao antiga gravou estrutura crua tipo [{'valor': '...'}].
++
++    Devolve so o texto legivel; nunca expoe a estrutura para a equipe.
++    """
++    text = str(value or "").strip()
++    if not text or text[0] not in "[{":
++        return text
++    parts = re.findall(
++        r"'(?:valor|descricao|descrição|nome|texto|beneficio|benefício)'\s*:\s*'([^']+)'",
++        text)
++    if parts:
++        return " · ".join(parts)
++    try:
++        parsed = json.loads(text.replace("'", '"'))
++    except Exception:
++        return ""
++    def flat(item):
++        if isinstance(item, list):
++            return " · ".join(filter(None, (flat(x) for x in item)))
++        if isinstance(item, dict):
++            return " · ".join(str(v) for v in item.values() if isinstance(v, str))
++        return str(item or "")
++    return flat(parsed)
++
++
+ def serialize(row):
+     if row is None:
+         return None
+@@ -3543,7 +3569,12 @@
+         if cents in data:
+             data[cents[:-6]] = (data[cents] or 0) / 100
+     if "quantity" in data and "min_quantity" in data:
+-        data["low_stock"] = data["quantity"] <= data["min_quantity"]
++        # Minimo zero = alerta desligado (antes tudo com minimo 0 alertava).
++        data["low_stock"] = bool(data["min_quantity"]) and \
++            data["quantity"] <= data["min_quantity"]
++    for text_field in ("description", "benefits"):
++        if text_field in data:
++            data[text_field] = clean_imported_text(data[text_field])
+     if data.get("starts_at") and "patient_id" in data:
+         data["start_at"] = data["starts_at"]
+         data["date"] = str(data["starts_at"])[:10]
+@@ -3575,6 +3606,10 @@
+             data["expired"] = True
+     if data and entity_key == "orders":
+         data["items"] = [serialize(r) for r in conn.execute("SELECT * FROM order_items WHERE order_id=? ORDER BY id", (data["id"],)).fetchall()]
++    if data and entity_key == "audit-log" and data.get("user_id"):
++        found = conn.execute("SELECT name FROM users WHERE id=?",
++                             (data["user_id"],)).fetchone()
++        data["user_name"] = found["name"] if found else ""
+     if data and entity_key == "leads":
+         data["human_takeover_reason_label"] = HUMAN_TAKEOVER_REASON_LABELS.get(
+             data.get("human_takeover_reason", ""), data.get("human_takeover_reason", ""))
+@@ -3683,6 +3718,17 @@
+     return data
+ 
+ 
++def valid_cpf(digits):
++    if len(digits) != 11 or digits == digits[0] * 11:
++        return False
++    for size in (9, 10):
++        total = sum(int(digits[i]) * (size + 1 - i) for i in range(size))
++        check = (total * 10) % 11 % 10
++        if check != int(digits[size]):
++            return False
++    return True
++
++
+ def clean_payload(entity_key, payload, partial=False):
+     cfg = ENTITIES[entity_key]
+     if not isinstance(payload, dict):
+@@ -3728,6 +3774,17 @@
+             raise ApiError(400, f"Valor inválido para {field}.")
+     if "email" in cleaned and cleaned["email"] and not EMAIL_RE.match(cleaned["email"]):
+         raise ApiError(400, "E-mail inválido.")
++    if entity_key == "patients" and not partial:
++        if not cleaned.get("phone") and not cleaned.get("email"):
++            raise ApiError(400, "Informe o telefone com WhatsApp ou o e-mail do paciente.")
++    if entity_key == "patients" and cleaned.get("document"):
++        digits = re.sub(r"\D", "", str(cleaned["document"]))
++        if len(digits) == 11 and not valid_cpf(digits):
++            raise ApiError(400, "CPF inválido. Confira os números digitados.")
++        if cleaned.get("phone"):
++            phone_digits = re.sub(r"\D", "", str(cleaned["phone"]))
++            if len(phone_digits) not in (10, 11, 12, 13):
++                raise ApiError(400, "Telefone inválido. Informe DDD e número.")
+     for field in ("amount_cents", "price_cents", "duration_minutes",
+                   "sessions_total", "sessions_used", "session_number", "validity_days", "quantity", "min_quantity", "discount_cents", "installments", "score"):
+         if field == "quantity" and entity_key == "stock-movements":
+@@ -3918,13 +3975,14 @@
+             " AND substr(starts_at,1,10) BETWEEN ? AND ?",
+             (today, (now_dt().date() + timedelta(days=6)).isoformat())),
+         "new_patients_month": one(
+-            "SELECT COUNT(*) FROM patients WHERE substr(created_at,1,7)=?", (month,)),
++            "SELECT COUNT(*) FROM patients WHERE substr(created_at,1,7)=? "
++            "AND COALESCE(notes,'') NOT LIKE '%Importado do Tricosoft%'", (month,)),
+         "clinic_name": clinic_name(conn),
+         "support_whatsapp": get_setting(conn, "support_whatsapp", SUPPORT_WHATSAPP),
+         "notification_whatsapp": get_setting(conn, "notification_whatsapp", SUPPORT_WHATSAPP),
+         "clinic_whatsapp": get_setting(conn, "whatsapp_phone", CLINIC_WHATSAPP_DISPLAY),
+         "email": smtp_state(), "email_enabled": bool(get_setting(conn, "email_enabled", True)) and smtp_state()["configured"],
+-        "low_stock_products": one("SELECT COUNT(*) FROM products WHERE active=1 AND quantity<=min_quantity"),
++        "low_stock_products": one("SELECT COUNT(*) FROM products WHERE active=1 AND min_quantity>0 AND quantity<=min_quantity"),
+         "leads_new": one("SELECT COUNT(*) FROM leads WHERE status IN ('novo','em_triagem')"),
+         "orders_open": one("SELECT COUNT(*) FROM orders WHERE status='aberta'"),
+         "subscriptions_active": one("SELECT COUNT(*) FROM subscriptions WHERE status='ativa'"),
+@@ -4455,6 +4513,9 @@
+         values.setdefault("notification_whatsapp", SUPPORT_WHATSAPP)
+         values.setdefault("whatsapp_phone", CLINIC_WHATSAPP_DISPLAY)
+         values.setdefault("whatsapp_triage_enabled", True)
++        values.setdefault("address", "Av. Presidente Costa e Silva, 1012, Sala 109, Boqueirão, Praia Grande/SP")
++        values.setdefault("opening_hours", "Segunda a sexta, das 10h às 18h")
++        values.setdefault("timezone", "America/Sao_Paulo")
+         values.setdefault("whatsapp_triage_greeting", DEFAULT_TRIAGE_GREETING)
+         state = smtp_state()
+         values["smtp_configured"] = state["configured"]
+@@ -4478,7 +4539,9 @@
+             values = payload.get("settings", payload)
+             if isinstance(values, dict):
+                 values = {k: v for k, v in values.items()
+-                          if k not in ("smtp_password", "settings")}
++                          if k not in ("smtp_password", "settings",
++                                       "email_diagnostic", "smtp_configured",
++                                       "smtp_from", "smtp_bcc", "smtp_reply_to")}
+             if not isinstance(values, dict):
+                 raise ApiError(400, "Informe ao menos uma configuração.")
+             if not values:
+@@ -4491,6 +4554,10 @@
+                         values[phone_key] = normalize_phone_br(values[phone_key])
+                     except ValueError as exc:
+                         raise ApiError(400, str(exc))
++            if values.get("timezone") and values["timezone"] not in (
++                    "America/Sao_Paulo", "America/Manaus", "America/Cuiaba",
++                    "America/Rio_Branco", "America/Noronha"):
++                raise ApiError(400, "Fuso horário inválido. Escolha um da lista.")
+             if "whatsapp_triage_greeting" in values and values["whatsapp_triage_greeting"] is not None:
+                 values["whatsapp_triage_greeting"] = str(values["whatsapp_triage_greeting"]).strip()[:600]
+             for key, value in values.items():
+@@ -4857,6 +4924,8 @@
+         cleaned = clean_payload(entity_key, payload)
+         if entity_key in ("services", "packages", "plans", "protocols", "professionals", "products"):
+             cleaned.setdefault("active", 1)
++        if entity_key == "products":
++            cleaned.setdefault("min_quantity", 5)
+         check_references(conn, entity_key, cleaned)
+         catalog_duration = None
+         if entity_key == "appointments":
+--- a/static/app.js
++++ b/static/app.js
+@@ -72,6 +72,38 @@
+     .replace(/'/g, "&#39;");
+ }
+ 
++/* Texto vindo de importação pode trazer estrutura crua tipo [{'valor': ...}].
++   Nunca mostrar isso para a equipe: extrai o texto legível ou esconde. */
++function cleanText(value) {
++  let text = String(value === null || value === undefined ? "" : value).trim();
++  if (!text) return "";
++  if (/^[[{]/.test(text)) {
++    const parts = [];
++    const re = /'(?:valor|descricao|descrição|nome|texto|beneficio|benefício)'\s*:\s*'([^']+)'/g;
++    let m; while ((m = re.exec(text))) parts.push(m[1]);
++    if (parts.length) return parts.join(" · ");
++    try {
++      const parsed = JSON.parse(text.replace(/'/g, '"'));
++      const flat = (v) => Array.isArray(v) ? v.map(flat).filter(Boolean).join(" · ")
++        : (v && typeof v === "object")
++          ? Object.values(v).filter((x) => typeof x === "string").join(" · ")
++          : String(v || "");
++      return flat(parsed);
++    } catch (error) { return ""; }
++  }
++  return text;
++}
++function priorityLabel(value) {
++  return { baixa: "Baixa", media: "Média", alta: "Alta" }[String(value || "").toLowerCase()] || "Média";
++}
++function paymentLabel(value) {
++  const text = String(value || "").trim();
++  const map = { credito: "Crédito", "cartao de credito": "Cartão de crédito",
++    "cartão de credito": "Cartão de crédito", debito: "Débito",
++    "cartao de debito": "Cartão de débito", pix: "Pix", dinheiro: "Dinheiro" };
++  return map[text.toLowerCase()] || text;
++}
++
+ function pick(obj, aliases) {
+   if (!obj || typeof obj !== "object") return undefined;
+   for (const key of aliases) {
+@@ -183,7 +215,12 @@
+   confirmada: "Confirmada",
+   recusada: "Recusada",
+   cancelada: "Cancelada",
+-  qr: "Aguardando leitura do código"
++  qr: "Aguardando leitura do código",
++  em_triagem: "Em triagem", novo: "Novo", qualificado: "Qualificado",
++  perdido: "Perdido", aberta: "Aberta", fechada: "Fechada",
++  rascunho: "Rascunho", aprovado: "Aprovado", aguardando: "Aguardando",
++  chamado: "Chamado", aceito: "Aceito", contatado: "Contatado",
++  interessado: "Interessado", parceiro: "Parceiro"
+ };
+ 
+ function statusLabel(status) {
+@@ -359,10 +396,12 @@
+   }
+   const inputType = field.type || "text";
+   const step = field.step ? ' step="' + esc(field.step) + '"' : "";
++  const minLength = field.minLength ? ' minlength="' + esc(field.minLength) + '"' : "";
++  const readonly = field.readonly ? " readonly" : "";
+   const min = field.min !== undefined ? ' min="' + esc(field.min) + '"' : "";
+   return '<label class="field' + full + '"><span>' + esc(field.label) + (field.required ? " *" : "") + "</span>" +
+     '<input type="' + esc(inputType) + '" name="' + name + '" value="' + esc(current) + '"' +
+-    ' placeholder="' + esc(field.placeholder || "") + '"' + required + step + min + ">" + help + "</label>";
++    ' placeholder="' + esc(field.placeholder || "") + '"' + required + step + min + minLength + readonly + ">" + help + "</label>";
+ }
+ 
+ function collectForm(form, fields) {
+@@ -410,6 +449,7 @@
+   });
+   $("[data-cancel]", root).addEventListener("click", closeModal);
+   const form = $("#modal-form", root);
++  form.addEventListener("input", () => { $("#modal-form-error", root).hidden = true; });
+   form.addEventListener("submit", async (event) => {
+     event.preventDefault();
+     const errorBox = $("#modal-form-error", root);
+@@ -423,6 +463,12 @@
+         input.focus();
+         return;
+       }
++      if (field.minLength && input && input.value && input.value.length < field.minLength) {
++        errorBox.textContent = field.label + " precisa de pelo menos " + field.minLength + " caracteres.";
++        errorBox.hidden = false;
++        input.focus();
++        return;
++      }
+     }
+     submit.disabled = true;
+     submit.textContent = "Salvando...";
+@@ -962,7 +1008,10 @@
+       options: [{ value: "", label: "Selecione o serviço ou pacote" }],
+       help: "Pacote do catálogo preenche serviço, duração e observação, sem consumir sessão." },
+     { name: "professional_id", label: "Profissional", type: "select", idValue: true,
+-      options: selectOptions(state.cache.professionals, "Selecione o profissional") },
++      options: selectOptions(state.cache.professionals,
++        state.cache.professionals.length ? "Selecione o profissional" : "Nenhum profissional cadastrado"),
++      help: state.cache.professionals.length ? "" :
++        "Cadastre a profissional em Serviços e equipe para a agenda ficar por profissional. Dá para agendar sem, por enquanto." },
+     { name: "patient_package_id", label: "Pacote já comprado pelo paciente", type: "select", idValue: true,
+       options: [{ value: "", label: "Sem pacote" }].concat(item.patient_package_id
+         ? [{ value: item.patient_package_id, label: item.package_name || "Pacote selecionado" }] : []),
+@@ -971,7 +1020,8 @@
+       help: "Em branco, o sistema sugere a próxima sessão." },
+     { name: "date", label: "Data", type: "date", required: true },
+     { name: "time", label: "Horário", type: "time", required: true },
+-    { name: "duration_minutes", label: "Duração em minutos", type: "number", min: 5, step: 5 },
++    { name: "duration_minutes", label: "Duração em minutos", type: "number", min: 5, step: 5, required: true,
++      help: "Preenchida pelo serviço ou pacote escolhido; ajuste se precisar." },
+     { name: "status", label: "Situação", type: "select", options: [
+       { value: "agendado", label: "Agendado" },
+       { value: "confirmado", label: "Confirmado" },
+@@ -990,7 +1040,7 @@
+     session_number: item.session_number || "",
+     date: appointmentDate(item) || state.agendaDate,
+     time: appointmentTime(item) || "",
+-    duration_minutes: pick(item, ["duration_minutes", "duration"]) || "",
++    duration_minutes: pick(item, ["duration_minutes", "duration"]) || 60,
+     status: pick(item, ["status"]) || "agendado",
+     reminders_enabled: item.reminders_enabled === undefined || item.reminders_enabled === null
+       ? true : Boolean(item.reminders_enabled),
+@@ -1090,6 +1140,12 @@
+   const sessionInput = form.elements.session_number;
+   let packageOptions = [];
+   const loadPackageOptions = async () => {
++    const chosenPatient = state.cache.patients.find((p) => String(p.id) === String(patientSelect.value));
++    const remindersInput = form.elements.reminders_enabled;
++    if (chosenPatient && remindersInput && !chosenPatient.phone && !chosenPatient.email) {
++      remindersInput.checked = false;
++      remindersInput.title = "Paciente sem telefone e sem e-mail: confirmação e lembretes não têm para onde ir.";
++    }
+     const selected = packageSelect.value;
+     packageOptions = [];
+     if (patientSelect.value) {
+@@ -1110,12 +1166,16 @@
+       packageSelect.value = "";
+       if (!existing) sessionInput.value = "";
+     }
++    sessionInput.disabled = !packageSelect.value;
++    sessionInput.placeholder = packageSelect.value ? "" : "Escolha o pacote comprado";
+   };
+   patientSelect.addEventListener("change", loadPackageOptions);
+   packageSelect.addEventListener("change", () => {
+     const option = packageOptions.find((entry) => String(entry.id) === String(packageSelect.value));
+     if (option && option.next_session && !sessionInput.value) sessionInput.value = option.next_session;
+     if (!packageSelect.value) sessionInput.value = "";
++    sessionInput.disabled = !packageSelect.value;
++    sessionInput.placeholder = packageSelect.value ? "" : "Escolha o pacote comprado";
+   });
+   loadPackageOptions();
+ }
+@@ -1158,7 +1218,8 @@
+ 
+ const PATIENT_FIELDS = [
+   { name: "name", label: "Nome completo", required: true, full: true, placeholder: "Nome do paciente" },
+-  { name: "phone", label: "Telefone com WhatsApp", type: "tel", placeholder: "DDD e número" },
++  { name: "phone", label: "Telefone com WhatsApp", type: "tel", placeholder: "DDD e número",
++    help: "Informe telefone ou e-mail: sem contato, confirmação e lembretes não chegam." },
+   { name: "email", label: "E-mail", type: "email", placeholder: "paciente@exemplo.com.br" },
+   { name: "birth_date", label: "Data de nascimento", type: "date" },
+   { name: "document", label: "Documento", placeholder: "CPF ou outro documento" },
+@@ -1256,6 +1317,9 @@
+     },
+     submitLabel: existing ? "Salvar alterações" : "Cadastrar paciente",
+     onSubmit: async (data) => {
++      if (!data.phone && !data.email) {
++        throw new Error("Informe o telefone com WhatsApp ou o e-mail do paciente.");
++      }
+       if (existing) {
+         await api("/api/patients/" + existing.id, { method: "PUT", body: data });
+         toast("Paciente atualizado", "A ficha foi salva.");
+@@ -1406,10 +1470,18 @@
+ }
+ 
+ function renderFinancial() {
+-  const month = $("#financial-month").value;
++  const monthInput = $("#financial-month");
++  if (!monthInput.value && !monthInput.dataset.touched) monthInput.value = todayISO().slice(0, 7);
++  const month = monthInput.value;
+   const type = $("#financial-type").value;
++  const search = ($("#financial-search") ? $("#financial-search").value : "").trim().toLowerCase();
+   let items = state.cache.financial.slice();
+   if (month) items = items.filter((item) => financialDate(item).slice(0, 7) === month);
++  if (search) items = items.filter((item) => [
++    pick(item, ["description", "title", "name"]), item.category,
++    nameOf(state.cache.patients, item.patient_id, pick(item, ["patient_name"])),
++    paymentLabel(pick(item, ["payment_method", "method"]))
++  ].some((value) => String(value || "").toLowerCase().includes(search)));
+   if (type) items = items.filter((item) => financialType(item) === type);
+   items.sort((a, b) => financialDate(b).localeCompare(financialDate(a)));
+ 
+@@ -1473,8 +1545,11 @@
+ }
+ 
+ function clearFinancialFilters() {
+-  $("#financial-month").value = "";
++  const monthInput = $("#financial-month");
++  monthInput.value = "";
++  monthInput.dataset.touched = "1";
+   $("#financial-type").value = "";
++  if ($("#financial-search")) $("#financial-search").value = "";
+   renderFinancial();
+ }
+ 
+@@ -1579,6 +1654,11 @@
+ function renderAnamnesisForms() {
+   const box = $("#anamnesis-forms-content");
+   const forms = state.cache.anamnesisForms;
++  const responseButton = $("#new-anamnesis-response");
++  if (responseButton) {
++    responseButton.disabled = !forms.length;
++    responseButton.title = forms.length ? "" : "Crie um formulário primeiro para registrar respostas.";
++  }
+   if (!forms.length) {
+     box.innerHTML = emptyHTML(
+       "Nenhum formulário de anamnese",
+@@ -1845,7 +1925,7 @@
+       { name: "active", label: "Pacote ativo para venda", type: "checkbox" }
+     ],
+     columns: [
+-      ["Pacote", (item) => mainSub(item.name, item.description)],
++      ["Pacote", (item) => mainSub(item.name, cleanText(item.description))],
+       ["Sessões", (item) => esc(pick(item, ["sessions_total", "sessions", "session_count"]) || "")],
+       ["Validade", (item) => {
+         const days = pick(item, ["validity_days", "valid_days"]);
+@@ -1869,7 +1949,7 @@
+       { name: "active", label: "Protocolo ativo", type: "checkbox" }
+     ],
+     columns: [
+-      ["Protocolo", (item) => mainSub(pick(item, ["title", "name"]), item.description)],
++      ["Protocolo", (item) => mainSub(pick(item, ["title", "name"]), cleanText(item.description))],
+       ["Categoria", (item) => esc(item.category || "")],
+       ["Situação", (item) => item.active === false ? statusBadge("inactive") : statusBadge("active")]
+     ]
+@@ -1887,7 +1967,7 @@
+       { name: "active", label: "Serviço ativo e visível no agendamento", type: "checkbox" }
+     ],
+     columns: [
+-      ["Serviço", (item) => mainSub(item.name, item.description)],
++      ["Serviço", (item) => mainSub(item.name, cleanText(item.description))],
+       ["Duração", (item) => {
+         const minutes = pick(item, ["duration_minutes", "duration"]);
+         return minutes ? esc(minutes + " min") : "";
+@@ -1903,7 +1983,7 @@
+       {name:"billing_cycle",label:"Ciclo",type:"select",options:[{value:"mensal",label:"Mensal"},{value:"anual",label:"Anual"}]},
+       {name:"benefits",label:"Benefícios",type:"textarea",full:true},{name:"description",label:"Descrição",type:"textarea",full:true},
+       {name:"active",label:"Plano ativo",type:"checkbox"}],
+-    columns: [["Plano",(i)=>mainSub(i.name,i.benefits||i.description)],["Ciclo",(i)=>esc(i.billing_cycle||"mensal")],
++    columns: [["Plano",(i)=>mainSub(i.name,cleanText(i.benefits||i.description))],["Ciclo",(i)=>esc({mensal:"Mensal",anual:"Anual"}[i.billing_cycle]||i.billing_cycle||"Mensal")],
+       ["Valor",(i)=>esc(fmtMoney(i.price||0)),"num"],["Situação",(i)=>i.active===false?statusBadge("inactive"):statusBadge("active")]]
+   },
+   subscriptions: {
+@@ -1942,7 +2022,17 @@
+ function renderCatalogSection(key) {
+   const config = CATALOG[key];
+   const box = $("#" + config.boxId);
+-  const items = state.cache[config.cacheKey];
++  let items = state.cache[config.cacheKey];
++  if (key === "packages" || key === "plans") {
++    const seen = new Set();
++    items = items.filter((item) => {
++      const dedupeKey = String(item.name || "").trim().toLowerCase() + "|" +
++        (item.price || 0) + "|" + (item.sessions_total || item.billing_cycle || "");
++      if (seen.has(dedupeKey)) return false;
++      seen.add(dedupeKey);
++      return true;
++    });
++  }
+   if (!items.length) {
+     box.innerHTML = emptyHTML(config.emptyTitle, config.emptyText,
+       '<button class="btn btn-primary" data-catalog-new="' + key + '">' + esc(config.newLabel) + "</button>");
+@@ -2500,7 +2590,12 @@
+   { name: "address", label: "Endereço", full: true, aliases: ["address", "endereco"] },
+   { name: "opening_hours", label: "Horário de funcionamento", full: true, aliases: ["opening_hours", "hours"],
+     placeholder: "Exemplo: segunda a sexta, das 8h às 18h" },
+-  { name: "timezone", label: "Fuso horário", aliases: ["timezone"], placeholder: "America/Sao_Paulo" },
++  { name: "timezone", label: "Fuso horário", type: "select", aliases: ["timezone"], options: [
++    { value: "America/Sao_Paulo", label: "Brasília (America/Sao_Paulo)" },
++    { value: "America/Manaus", label: "Manaus (America/Manaus)" },
++    { value: "America/Cuiaba", label: "Cuiabá (America/Cuiaba)" },
++    { value: "America/Rio_Branco", label: "Rio Branco (America/Rio_Branco)" },
++    { value: "America/Noronha", label: "Fernando de Noronha (America/Noronha)" } ] },
+   { name: "support_whatsapp", label: "WhatsApp de suporte CodeChain", type: "tel", aliases: ["support_whatsapp"] },
+   { name: "notification_whatsapp", label: "WhatsApp que recebe aviso de novo agendamento", type: "tel", aliases: ["notification_whatsapp"],
+     help: "Número avisado quando a triagem confirma um agendamento. Padrão: Douglas, final 9221." },
+@@ -2524,7 +2619,7 @@
+     help: "Deixe em branco para manter a senha atual." },
+   { name: "smtp_bcc", label: "Cópia oculta dos e-mails enviados", type: "email", aliases: ["smtp_bcc"] },
+   { name: "smtp_reply_to", label: "Responder para", type: "email", aliases: ["smtp_reply_to"] },
+-  { name: "email_diagnostic", label: "Diagnóstico do e-mail", aliases: ["email_diagnostic"], help: "Estado real do servidor. Enviado só após o SMTP aceitar." }
++  { name: "email_diagnostic", label: "Diagnóstico do e-mail (somente leitura)", readonly: true, aliases: ["email_diagnostic"], help: "Estado real do servidor. Enviado só após o SMTP aceitar. Este campo não é editável." }
+ ];
+ 
+ async function loadSettings() {
+@@ -2597,6 +2692,7 @@
+     const allFields = SETTINGS_CLINIC_FIELDS.concat(SETTINGS_EMAIL_FIELDS);
+     const values = collectForm(form, allFields);
+     if (!values.smtp_password) delete values.smtp_password;
++    delete values.email_diagnostic; delete values.smtp_configured;
+     const payload = Object.assign({}, state.settingsRaw || {}, values);
+     button.disabled = true;
+     button.textContent = "Salvando...";
+@@ -2622,7 +2718,7 @@
+ async function loadOrders() {
+   const box=$("#orders-content"); box.innerHTML=loadingHTML("Carregando comandas...");
+   try { await ensureLookups(); await fetchList("orders","/api/orders"); await fetchList("products","/api/products").catch(()=>[]);
+-    const rows=state.cache.orders.map(o=>'<tr><td>'+mainSub('Comanda '+o.id,(o.items||[]).map(i=>i.quantity+'x '+i.description).join(', '))+'</td><td>'+esc(nameOf(state.cache.patients,o.patient_id))+'</td><td>'+statusBadge(o.status)+'</td><td class="num">'+esc(fmtMoney(o.total||0))+'</td><td>'+esc(o.installments||1)+'x '+esc(o.payment_method||'')+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-order-close="'+o.id+'">Fechar e pagar</button></td></tr>').join('');
++    const rows=state.cache.orders.map(o=>'<tr><td>'+mainSub('Comanda '+o.id,(o.items||[]).map(i=>i.quantity+'x '+i.description).join(', '))+'</td><td>'+esc(nameOf(state.cache.patients,o.patient_id))+'</td><td>'+statusBadge(o.status)+'</td><td class="num">'+esc(fmtMoney(o.total||0))+'<td>'+esc(o.installments||1)+'x '+esc(paymentLabel(o.payment_method))+'</td><td class="cell-actions">'+(['aberta','open'].includes(String(o.status||'').toLowerCase())?'<button class="btn btn-ghost btn-sm" data-order-close="'+o.id+'">Fechar e pagar</button>':'')+'</td></tr>').join('');
+     box.innerHTML='<div class="toolbar card"><p class="toolbar-note">Venda de pacote libera sessões. Comanda avulsa gera financeiro e baixa produto do estoque.</p><div class="toolbar-group"><button class="btn btn-primary" id="sell-package-order">Vender pacote</button><button class="btn btn-outline" id="new-order">Nova comanda</button></div></div>'+(rows?simpleTable(['Comanda','Paciente','Situação','Total','Pagamento',''],rows):emptyHTML('Nenhuma comanda','Abra a primeira comanda.',''));
+     $("#new-order",box).addEventListener('click',openOrderForm);
+     $("#sell-package-order",box).addEventListener('click',openPackageSaleForm);
+@@ -2677,11 +2773,12 @@
+       const items = (q.items || []).map((i) => i.quantity + "x " + i.description).join(", ");
+       q.status = ({ sent: "enviado", cancelled: "cancelado" })[q.status] || q.status;
+       const expired = q.expired ? ' <span class="badge badge-danger">Vencido</span>' : "";
+-      const actions = q.status === "cancelado" ? "" :
++      const actions = (q.status === "cancelado" ? "" :
+         '<button class="btn btn-ghost btn-sm" data-quote-preview="' + q.id + '">Prévia</button>' +
+         '<button class="btn btn-ghost btn-sm" data-quote-send="' + q.id + '">Enviar no WhatsApp</button>' +
+         '<button class="btn btn-ghost btn-sm" data-quote-pdf="' + q.id + '">PDF</button>' +
+-        (q.status !== "aprovado" ? '<button class="btn btn-ghost btn-sm" data-quote-approve="' + q.id + '">Aprovar</button>' : "");
++        (q.status !== "aprovado" ? '<button class="btn btn-ghost btn-sm" data-quote-approve="' + q.id + '">Aprovar</button>' : "")) +
++        '<button class="btn btn-danger-ghost btn-sm" data-quote-delete="' + q.id + '">Excluir</button>';
+       return "<tr><td>" + mainSub("Orçamento #" + (q.code || q.id), items) + "</td><td>" +
+         esc(q.patient_name || nameOf(state.cache.patients, q.patient_id)) + "</td><td>" +
+         statusBadge(q.status) + expired + "</td><td>" + esc(fmtDate(q.valid_until)) +
+@@ -2708,6 +2805,16 @@
+       await api("/api/quotes/" + b.dataset.quoteApprove, { method: "PUT", body: { status: "aprovado" } });
+       toast("Orçamento aprovado", ""); loadQuotes();
+     }));
++    $$("[data-quote-delete]", box).forEach((b) => b.addEventListener("click", async () => {
++      const ok = await confirmAction("Excluir orçamento",
++        "Excluir este orçamento de vez? O PDF já enviado ao paciente não é recolhido.",
++        "Excluir", true);
++      if (!ok) return;
++      try {
++        await api("/api/quotes/" + b.dataset.quoteDelete, { method: "DELETE" });
++        toast("Orçamento excluído", ""); loadQuotes();
++      } catch (e) { toast("Não foi possível excluir", e.message, true); }
++    }));
+     $$("[data-quote-preview]", box).forEach((b) => b.addEventListener("click", () => {
+       const q = state.cache.quotes.find((x) => String(x.id) === b.dataset.quotePreview);
+       if (q) openQuotePreview(q);
+@@ -2907,7 +3014,7 @@
+ async function loadInventory() {
+   const box=$("#inventory-content"); box.innerHTML=loadingHTML("Carregando estoque...");
+   try { await fetchList("products","/api/products");
+-    const rows=state.cache.products.map(p=>'<tr><td>'+mainSub(p.name,p.sku||p.category)+'</td><td>'+esc(p.quantity)+(p.low_stock?' <span class="badge badge-danger">Estoque baixo</span>':'')+'</td><td>'+esc(p.min_quantity)+'</td><td class="num">'+esc(fmtMoney(p.price||0))+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-stock-move="'+p.id+'">Movimentar</button><button class="btn btn-ghost btn-sm" data-product-edit="'+p.id+'">Editar</button></td></tr>').join('');
++    const rows=state.cache.products.map(p=>'<tr><td>'+mainSub(p.name,p.sku||p.category)+'</td><td>'+esc(p.quantity)+((Number(p.min_quantity)>0&&Number(p.quantity)<=Number(p.min_quantity))?' <span class="badge badge-danger">Estoque baixo</span>':(Number(p.min_quantity)>0?'':' <span class="badge badge-warning">Sem mínimo</span>'))+'</td><td>'+esc(p.min_quantity)+'</td><td class="num">'+esc(fmtMoney(p.price||0))+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-stock-move="'+p.id+'">Movimentar</button><button class="btn btn-ghost btn-sm" data-product-edit="'+p.id+'">Editar</button></td></tr>').join('');
+     box.innerHTML='<div class="toolbar card"><p class="toolbar-note">Alerta quando quantidade fica no mínimo ou abaixo.</p><button class="btn btn-primary" id="new-product">Novo produto</button></div>'+(rows?simpleTable(['Produto','Quantidade','Mínimo','Preço',''],rows):emptyHTML('Estoque vazio','Cadastre produtos da clínica.',''));
+     $("#new-product",box).addEventListener('click',()=>openProductForm());
+     $$('[data-product-edit]',box).forEach(b=>b.addEventListener('click',()=>openProductForm(state.cache.products.find(p=>String(p.id)===b.dataset.productEdit))));
+@@ -2916,9 +3023,9 @@
+ }
+ function openProductForm(existing) {
+   const fields=[{name:'name',label:'Produto',required:true,full:true},{name:'sku',label:'Código'},{name:'category',label:'Categoria'},
+-  {name:'quantity',label:'Quantidade',type:'number',min:0,step:1},{name:'min_quantity',label:'Estoque mínimo',type:'number',min:0,step:1},
++  {name:'quantity',label:'Quantidade',type:'number',min:0,step:1},{name:'min_quantity',label:'Estoque mínimo',type:'number',min:0,step:1,help:'Alerta dispara quando a quantidade chega neste número. Zero desliga o alerta.'},
+   {name:'price',label:'Preço de venda',type:'number',min:0,step:'0.01'},{name:'active',label:'Produto ativo',type:'checkbox'}];
+-  openFormModal({title:existing?'Editar produto':'Novo produto',fields,values:existing||{quantity:0,min_quantity:0,active:true},onSubmit:async(d)=>{
++  openFormModal({title:existing?'Editar produto':'Novo produto',fields,values:existing||{quantity:0,min_quantity:5,active:true},onSubmit:async(d)=>{
+     if(existing) await api('/api/products/'+existing.id,{method:'PUT',body:d}); else await api('/api/products',{method:'POST',body:d});
+     toast('Produto salvo','');loadInventory();}});
+ }
+@@ -2931,12 +3038,15 @@
+   const box=$("#growth-content"); box.innerHTML=loadingHTML("Carregando leads e parceiros...");
+   try { await Promise.all([fetchList("leads","/api/leads"),fetchList("partners","/api/partners")]);
+     const stageLabels={inicio:'Início',nome:'Aguardando nome',nascimento:'Aguardando nascimento',cpf:'Aguardando CPF',interesse:'Interesse',servico:'Escolhendo serviço',preferencia:'Preferência de horário',horario:'Escolhendo horário',confirmacao:'Aguardando confirmação',agendado:'Agendado',humano:'Automação pausada',duvida:'Automação pausada',encerrado:'Encerrado'}; const pauseReasons={cliente_pediu_humano:'Cliente pediu atendimento humano',humano_enviou_mensagem:'Equipe enviou mensagem manual',atendente_assumiu_tela:'Atendente assumiu na tela de Leads',duvida_equipe:'Dúvida encaminhada para a equipe',limite_respostas:'Limite de respostas da automação',triagem_desligada:'Triagem automática desligada'};
+-    const leadRows=state.cache.leads.map(l=>'<tr><td>'+mainSub(l.name,l.phone||l.email)+'</td><td>'+esc(l.source||'Manual')+'</td><td>'+esc(stageLabels[l.stage]||l.stage||'—')+(l.human_takeover?'<span class="cell-sub">Automação pausada: '+esc(l.human_takeover_reason_label||pauseReasons[l.human_takeover_reason]||'Atendente assumiu')+'</span>':'')+'</td><td>'+esc(l.interest||'')+'<span class="cell-sub">'+esc(l.summary||'')+'</span></td><td>'+esc(l.priority||'media')+'</td><td>'+statusBadge(l.status)+'</td><td class="cell-actions">'+(l.human_takeover?'<button class="btn btn-ghost btn-sm" data-lead-release="'+l.id+'">Reativar automação</button>':'<button class="btn btn-ghost btn-sm" data-lead-takeover="'+l.id+'">Assumir conversa</button>')+(l.status!=='agendado'?'<button class="btn btn-ghost btn-sm" data-lead-convert="'+l.id+'">Transformar em agendamento</button>':'')+'</td></tr>').join('');
++    const leadSearch=(state.leadSearch||'').toLowerCase();
++    const visibleLeads=leadSearch?state.cache.leads.filter(l=>[l.name,l.phone,l.email,l.interest,l.summary].some(v=>String(v||'').toLowerCase().includes(leadSearch))):state.cache.leads;
++    const leadRows=visibleLeads.map(l=>'<tr><td>'+mainSub(l.name,l.phone||l.email)+'</td><td>'+esc(l.source||'Manual')+'</td><td>'+esc(stageLabels[l.stage]||l.stage||'—')+(l.human_takeover?'<span class="cell-sub">Automação pausada: '+esc(l.human_takeover_reason_label||pauseReasons[l.human_takeover_reason]||'Atendente assumiu')+'</span>':'')+'</td><td>'+esc(l.interest||'')+'<span class="cell-sub">'+esc(l.summary||'')+'</span></td><td>'+esc(priorityLabel(l.priority))+'</td><td>'+statusBadge(l.status)+'</td><td class="cell-actions">'+(l.human_takeover?'<button class="btn btn-ghost btn-sm" data-lead-release="'+l.id+'">Reativar automação</button>':'<button class="btn btn-ghost btn-sm" data-lead-takeover="'+l.id+'">Assumir conversa</button>')+(l.status!=='agendado'?'<button class="btn btn-ghost btn-sm" data-lead-convert="'+l.id+'">Transformar em agendamento</button>':'')+'</td></tr>').join('');
+     const partnerRows=state.cache.partners.map(p=>'<tr><td>'+mainSub(p.name,[p.partner_type,p.neighborhood,p.city].filter(Boolean).join(' · '))+'</td><td>'+esc(p.phone||p.email||'')+'</td><td>'+statusBadge(p.status)+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-partner-message="'+p.id+'">Mensagem de abordagem</button></td></tr>').join('');
+-    box.innerHTML='<h2 class="section-title">Triagem de leads</h2><div class="toolbar card"><p class="toolbar-note">Perguntas, resumo e prioridade antes de agendar.</p><button class="btn btn-primary" id="new-lead">Novo lead</button></div>'+
++    box.innerHTML='<h2 class="section-title">Triagem de leads</h2><div class="toolbar card"><label class="field field-grow"><span>Buscar lead</span><input type="search" id="lead-search" placeholder="Nome, telefone, e-mail ou interesse" value="'+esc(state.leadSearch||'')+'"></label><button class="btn btn-primary" id="new-lead">Novo lead</button></div><p class="muted small">'+visibleLeads.length+' de '+state.cache.leads.length+' leads exibidos.</p>'+
+       (leadRows?simpleTable(['Lead','Origem','Etapa','Interesse e resumo da conversa','Prioridade','Situação',''],leadRows):emptyHTML('Nenhum lead','Cadastre leads do tráfego pago e do link público.',''))+
+       '<h2 class="section-title">Captação de parceiros</h2><div class="toolbar card"><p class="toolbar-note">Academias, salões e negócios parceiros por bairro.</p><button class="btn btn-primary" id="new-partner">Novo parceiro</button></div>'+
+       (partnerRows?simpleTable(['Parceiro','Contato','Situação',''],partnerRows):emptyHTML('Nenhum parceiro','Cadastre parceiros para abordagem.',''));
++    const leadSearchInput=$("#lead-search",box); if(leadSearchInput){leadSearchInput.addEventListener('input',()=>{state.leadSearch=leadSearchInput.value;const pos=leadSearchInput.selectionStart;loadGrowth().then(()=>{const again=$("#lead-search");if(again){again.focus();again.setSelectionRange(pos,pos);}});});}
+     $("#new-lead",box).addEventListener('click',openLeadForm); $("#new-partner",box).addEventListener('click',openPartnerForm);
+     $$('[data-lead-convert]',box).forEach(b=>b.addEventListener('click',()=>openLeadConvert(Number(b.dataset.leadConvert))));
+     $$('[data-lead-takeover]',box).forEach(b=>b.addEventListener('click',async()=>{await api('/api/leads/'+b.dataset.leadTakeover+'/takeover',{method:'POST',body:{}});toast('Conversa assumida','A automação não responde mais este lead.');loadGrowth();}));
+@@ -2968,20 +3078,24 @@
+   let backup={backups:[]}, audit=[];
+   try { backup=await api('/api/backup'); } catch(e) {}
+   try { audit=unwrapList(await api('/api/audit-log?limit=50')); } catch(e) {}
+-  const auditRows=audit.map(a=>'<tr><td>'+esc(fmtDateTime(a.created_at))+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.entity||'')+' '+esc(a.entity_id||'')+'</td><td>'+esc(a.ip||'')+'</td></tr>').join('');
++  const entityLabels={patients:'Paciente',appointments:'Agendamento',financial_entries:'Financeiro',users:'Usuário',settings:'Ajustes',quotes:'Orçamento',orders:'Comanda',packages:'Pacote',patient_packages:'Pacote do paciente',products:'Produto',leads:'Lead',anamnesis_forms:'Formulário de anamnese',anamnesis_responses:'Resposta de anamnese',services:'Serviço',professionals:'Profissional',plans:'Plano',subscriptions:'Assinatura',automations:'Automação',message_queue:'Fila de mensagens',whatsapp:'WhatsApp',backup:'Backup',waitlist_entries:'Lista de espera'};
++  const actionLabels={criar:'Criou',atualizar:'Atualizou',excluir:'Excluiu',arquivar:'Arquivou',exportar_relatorio:'Exportou relatório',baixar_backup:'Baixou backup'};
++  const auditRows=audit.map(a=>'<tr><td>'+esc(fmtDateTime(a.created_at))+'</td><td>'+esc(a.user_name||(a.user_id?'Usuário '+a.user_id:'Sistema'))+'</td><td>'+esc(actionLabels[a.action]||a.action)+'</td><td>'+esc(entityLabels[a.entity]||a.entity||'')+(a.entity_id?' #'+esc(a.entity_id):'')+'</td><td>'+esc(a.ip||'')+'</td></tr>').join('');
+   box.innerHTML='<div class="card"><h2>Exportar CSV</h2><p class="muted">Arquivos para abrir no Excel.</p><div style="display:flex;gap:10px;flex-wrap:wrap">'+
+     '<a class="btn btn-primary" href="/api/reports/patients.csv">Pacientes</a><a class="btn btn-primary" href="/api/reports/agenda.csv">Agenda</a><a class="btn btn-primary" href="/api/reports/financial.csv">Financeiro</a></div></div>'+
+-    '<div class="card" style="margin-top:16px"><h2>Backup</h2><p class="muted">Backup diário às 3h, retenção de 14 dias. Baixe uma cópia atual quando precisar.</p>'+
++    '<div class="card" style="margin-top:16px"><h2>Backup</h2><p class="muted">'+((backup.backups||[]).length?'Última cópia automática listada abaixo.':'Nenhuma cópia automática listada neste servidor ainda; baixe uma cópia agora e guarde fora daqui.')+' Baixe uma cópia atual quando precisar.</p>'+
+     '<a class="btn btn-outline" href="/api/backup/download">Baixar backup agora</a><p class="muted small">'+esc((backup.backups||[]).map(b=>b.name).join(', ')||'Nenhum arquivo listado ainda.')+'</p></div>'+
+-    '<h2 class="section-title">Auditoria</h2>'+(auditRows?simpleTable(['Quando','Ação','Registro','IP'],auditRows):emptyHTML('Sem auditoria visível','Somente administrador vê o histórico completo.',''));
++    '<h2 class="section-title">Auditoria</h2>'+(auditRows?simpleTable(['Quando','Quem','Ação','Registro','IP'],auditRows):emptyHTML('Sem auditoria visível','Somente administrador vê o histórico completo.',''));
+ }
+ async function loadUsers() {
+   const box=$("#users-content"); box.innerHTML=loadingHTML("Carregando usuários...");
+   try { await fetchList("users","/api/users");
+-    const rows=state.cache.users.map(u=>'<tr><td>'+mainSub(u.name,u.email)+'</td><td>'+esc(u.role)+'</td><td>'+esc(Object.keys(u.permissions||{}).filter(k=>u.permissions[k]).join(', '))+'</td><td>'+statusBadge(u.active===false?'inactive':'active')+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-user-edit="'+u.id+'">Editar permissões</button></td></tr>').join('');
++    const roleLabels={admin:'Administrador',recepcao:'Recepção',profissional:'Profissional'};
++    const rows=state.cache.users.map(u=>'<tr><td>'+mainSub(u.name,u.email)+'</td><td>'+esc(roleLabels[u.role]||u.role)+'</td><td>'+esc(PERMISSION_AREAS.filter(([k])=>(u.permissions||{})[k]).map(([,label])=>label).join(', ')||'Nenhuma área')+'</td><td>'+statusBadge(u.active===false?'inactive':'active')+'</td><td class="cell-actions"><button class="btn btn-ghost btn-sm" data-user-edit="'+u.id+'">Editar permissões</button>'+(state.me&&String(state.me.id)===String(u.id)?'':'<button class="btn btn-danger-ghost btn-sm" data-user-delete="'+u.id+'">Excluir</button>')+'</td></tr>').join('');
+     box.innerHTML='<div class="toolbar card"><p class="toolbar-note">Permissões por área para admin, recepção e profissional.</p><button class="btn btn-primary" id="new-user">Novo usuário</button></div>'+simpleTable(['Usuário','Perfil','Áreas liberadas','Situação',''],rows);
+     $("#new-user",box).addEventListener('click',()=>openUserForm());
+     $$('[data-user-edit]',box).forEach(b=>b.addEventListener('click',()=>openUserForm(state.cache.users.find(u=>String(u.id)===b.dataset.userEdit))));
++    $$('[data-user-delete]',box).forEach(b=>b.addEventListener('click',async()=>{const ok=await confirmAction('Excluir usuário','Excluir este acesso de vez? Prefira desativar quem já trabalhou na clínica, para manter o histórico.','Excluir',true);if(!ok)return;try{await api('/api/users/'+b.dataset.userDelete,{method:'DELETE'});toast('Usuário excluído','');loadUsers();}catch(e){toast('Não foi possível excluir',e.message,true);}}));
+   } catch(e){box.innerHTML=errorHTML(e);}
+ }
+ const PERMISSION_AREAS=[['agenda','Agenda'],['pacientes','Pacientes'],['financeiro','Financeiro'],['anamnese','Anamnese'],['pacotes','Pacotes'],['planos','Planos'],['comandas','Comandas'],['orcamentos','Orçamentos'],['estoque','Estoque'],['parceiros','Parceiros'],['leads','Leads'],['relatorios','Relatórios'],['automacoes','Automações'],['usuarios','Usuários'],['ajustes','Ajustes'],['auditoria','Auditoria']];
+@@ -2989,9 +3103,11 @@
+   const perms=(existing&&existing.permissions)||{};
+   const fields=[{name:'name',label:'Nome',required:true},{name:'email',label:'E-mail',type:'email',required:true},
+     {name:'role',label:'Perfil',type:'select',options:[{value:'admin',label:'Administrador'},{value:'recepcao',label:'Recepção'},{value:'profissional',label:'Profissional'}]},
+-    {name:'password',label:existing?'Nova senha, se quiser trocar':'Senha inicial',type:'password'},
++    {name:'password',label:existing?'Nova senha, se quiser trocar':'Senha inicial',type:'password',required:!existing,minLength:8,help:existing?'Em branco mantém a senha atual. Mínimo de 8 caracteres.':'Obrigatória, mínimo de 8 caracteres.'},
+     {name:'active',label:'Usuário ativo',type:'checkbox'}].concat(PERMISSION_AREAS.map(([k,label])=>({name:'perm_'+k,label:'Pode acessar '+label,type:'checkbox'})));
+-  const values=Object.assign({},existing||{role:'recepcao',active:true}); PERMISSION_AREAS.forEach(([k])=>values['perm_'+k]=Boolean(perms[k]));
++  const values=Object.assign({},existing||{role:'recepcao',active:true});
++  const defaultPerms={agenda:true,pacientes:true,comandas:true,leads:true,orcamentos:true};
++  PERMISSION_AREAS.forEach(([k])=>values['perm_'+k]=existing?Boolean(perms[k]):Boolean(defaultPerms[k]));
+   openFormModal({title:existing?'Editar usuário':'Novo usuário',wide:true,fields,values,onSubmit:async(d)=>{
+     const permissions={}; PERMISSION_AREAS.forEach(([k])=>{permissions[k]=Boolean(d['perm_'+k]);delete d['perm_'+k];}); d.permissions=permissions;
+     if(!d.password) delete d.password;
+@@ -3089,7 +3205,10 @@
+     searchTimer = setTimeout(renderPatients, 160);
+   });
+ 
+-  $("#financial-month").addEventListener("change", renderFinancial);
++  $("#financial-month").addEventListener("change", (event) => {
++    event.target.dataset.touched = "1"; renderFinancial();
++  });
++  if ($("#financial-search")) $("#financial-search").addEventListener("input", renderFinancial);
+   $("#financial-type").addEventListener("change", renderFinancial);
+   $("#financial-clear").addEventListener("click", clearFinancialFilters);
+ 
+--- a/static/index.html
++++ b/static/index.html
+@@ -155,6 +155,30 @@
+           <span>Mês</span>
+           <input type="month" id="financial-month">
+         </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
++        <label class="field field-grow">
++          <span>Buscar lançamento</span>
++          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
++        </label>
+         <label class="field field-inline">
+           <span>Tipo</span>
+           <select id="financial-type">
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -355,7 +355,7 @@
+ 
+     def test_23_arquivar_e_excluir_teste_sem_apagar_historico(self):
+         self.login()
+-        status, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente TESTE apagar"})
++        status, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente TESTE apagar", "phone": "11987650001"})
+         pid = patient["item"]["id"]
+         status, data, _ = self.request("DELETE", f"/api/patients/{pid}")
+         self.assertTrue(data["archived"])
+@@ -435,7 +435,7 @@
+ 
+     def test_26_agendamento_mostra_sessao_do_pacote(self):
+         self.login()
+-        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Pacote Teste"})
++        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Pacote Teste", "phone": "11987650002"})
+         patient_id = patient["item"]["id"]
+         _, package, _ = self.request("POST", "/api/packages", {
+             "name": "Protocolo 6 sessões teste", "sessions_total": 6})
+@@ -480,7 +480,7 @@
+ 
+     def test_27_vender_pacote_cria_sessoes_comanda_e_financeiro(self):
+         self.login()
+-        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Venda Pacote"})
++        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Venda Pacote", "phone": "11987650003"})
+         patient_id = patient["item"]["id"]
+         _, package, _ = self.request("POST", "/api/packages", {
+             "name": "Pacote venda 6 sessões", "sessions_total": 6,
+@@ -823,7 +823,7 @@
+     def test_32_pacote_catalogo_agrupa_preenche_e_nao_consome_sessao(self):
+         self.login()
+         _, patient, _ = self.request("POST", "/api/patients",
+-                                     {"name": "Paciente Catalogo Teste"})
++                                     {"name": "Paciente Catalogo Teste", "phone": "11987650004"})
+         patient_id = patient["item"]["id"]
+         _, service, _ = self.request("POST", "/api/services", {
+             "name": "Terapia capilar sessao teste", "duration_minutes": 45})
+@@ -1009,3 +1009,75 @@
+         self.assertNotIn('(item.status || "agendado") === status', js)
+         self.assertIn("agenda-professional", html)
+         self.assertIn("agenda-view-kanban", html)
++
++    def test_35_correcoes_teste_ponta_a_ponta(self):
++        self.login()
++        # Paciente sem contato e CPF invalido sao recusados com mensagem clara.
++        status, data, _ = self.request("POST", "/api/patients", {"name": "Sem Contato Teste"})
++        self.assertEqual(status, 400, data)
++        self.assertIn("telefone", data["error"].lower())
++        status, data, _ = self.request("POST", "/api/patients", {
++            "name": "CPF Ruim Teste", "phone": "11987654321", "document": "00002125800"})
++        self.assertEqual(status, 400, data)
++        self.assertIn("CPF", data["error"])
++        self.assertTrue(agenda.valid_cpf("52998224725"))
++        self.assertFalse(agenda.valid_cpf("00002125800"))
++        # Texto cru de importacao nunca vaza para a interface.
++        self.assertEqual(
++            agenda.clean_imported_text("[{'valor': 'Terapia capilar'}, {'valor': 'Head Spa'}]"),
++            "Terapia capilar · Head Spa")
++        _, pkg, _ = self.request("POST", "/api/packages", {
++            "name": "Pacote Texto Cru Teste", "sessions_total": 2,
++            "description": "[{'valor': 'Sessao completa'}]"})
++        self.assertEqual(pkg["item"]["description"], "Sessao completa")
++        # Estoque: minimo padrao 5; minimo zero desliga alerta.
++        _, prod, _ = self.request("POST", "/api/products", {"name": "Produto Minimo Teste", "quantity": 3})
++        self.assertEqual(prod["item"]["min_quantity"], 5)
++        self.assertTrue(prod["item"]["low_stock"])
++        _, prod2, _ = self.request("POST", "/api/products", {
++            "name": "Produto Sem Minimo Teste", "quantity": 0, "min_quantity": 0})
++        self.assertFalse(prod2["item"]["low_stock"])
++        # Ajustes: defaults endereco/horario/fuso; diagnostico nao grava; fuso invalido recusa.
++        status, settings, _ = self.request("GET", "/api/settings")
++        self.assertEqual(status, 200, settings)
++        self.assertIn("Sala 109", settings["address"])
++        self.assertIn("10h", settings["opening_hours"])
++        self.assertEqual(settings["timezone"], "America/Sao_Paulo")
++        status, data, _ = self.request("PUT", "/api/settings", {"timezone": "Marte/Olympus"})
++        self.assertEqual(status, 400, data)
++        status, settings, _ = self.request("PUT", "/api/settings", {"email_diagnostic": "hack"})
++        self.assertEqual(status, 200, settings)
++        self.assertNotEqual(settings.get("email_diagnostic"), "hack")
++        # Orcamento cancelado pode ser excluido; usuario pode ser excluido (nao o proprio).
++        _, patient, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Orcamento Teste", "phone": "11987654322"})
++        conn = agenda.connect(self.db_path)
++        try:
++            cur = conn.execute(
++                "INSERT INTO quotes (patient_id,status,created_at,updated_at) VALUES (?,?,?,?)",
++                (patient["item"]["id"], "cancelado", agenda.now_iso(), agenda.now_iso()))
++            quote_id = cur.lastrowid
++            conn.commit()
++        finally:
++            conn.close()
++        status, data, _ = self.request("DELETE", f"/api/quotes/{quote_id}")
++        self.assertEqual(status, 200, data)
++        _, new_user, _ = self.request("POST", "/api/users", {
++            "name": "Usuario Excluir Teste", "email": "excluir@clinica.test",
++            "role": "recepcao", "password": "senha-forte-teste"})
++        status, data, _ = self.request("DELETE", f"/api/users/{new_user['item']['id']}")
++        self.assertEqual(status, 200, data)
++        # Auditoria traz nome de quem fez.
++        _, audit, _ = self.request("GET", "/api/audit-log?limit=5")
++        items = audit.get("items") or audit.get("data") or []
++        self.assertTrue(any(item.get("user_name") for item in items), audit)
++        # Interface: marcadores das correcoes de tela.
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        html = (Path(__file__).parents[1] / "static" / "index.html").read_text(encoding="utf-8")
++        for marker in ("required:!existing", "minLength:8", "defaultPerms",
++                       "data-user-delete", "data-quote-delete", "financial-search",
++                       "lead-search", "priorityLabel", "paymentLabel", "cleanText",
++                       "sessionInput.disabled", "responseButton.disabled",
++                       "entityLabels", "America/Sao_Paulo", "somente leitura"):
++            self.assertIn(marker, js + html)
++        self.assertIn("financial-search", html)
