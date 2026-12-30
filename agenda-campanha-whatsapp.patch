@@ -1,0 +1,255 @@
+diff -ruN '--exclude=__pycache__' base/app.py work/app.py
+--- a/app.py	2026-12-30 20:16:57.035429469 +0000
++++ b/app.py	2026-12-30 20:17:10.477310156 +0000
+@@ -231,6 +231,30 @@
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+ );
++CREATE TABLE IF NOT EXISTS whatsapp_campaigns (
++    id INTEGER PRIMARY KEY AUTOINCREMENT,
++    title TEXT NOT NULL DEFAULT '',
++    message TEXT NOT NULL,
++    attachment_filename TEXT NOT NULL DEFAULT '',
++    attachment_mime TEXT NOT NULL DEFAULT '',
++    audience TEXT NOT NULL DEFAULT 'consentidos',
++    total_selected INTEGER NOT NULL DEFAULT 0,
++    total_queued INTEGER NOT NULL DEFAULT 0,
++    total_skipped INTEGER NOT NULL DEFAULT 0,
++    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
++    created_at TEXT NOT NULL
++);
++CREATE TABLE IF NOT EXISTS whatsapp_campaign_recipients (
++    id INTEGER PRIMARY KEY AUTOINCREMENT,
++    campaign_id INTEGER NOT NULL REFERENCES whatsapp_campaigns(id) ON DELETE CASCADE,
++    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
++    name TEXT NOT NULL DEFAULT '',
++    phone TEXT NOT NULL DEFAULT '',
++    status TEXT NOT NULL DEFAULT 'na_fila',
++    reason TEXT NOT NULL DEFAULT '',
++    queue_id INTEGER REFERENCES message_queue(id) ON DELETE SET NULL,
++    created_at TEXT NOT NULL
++);
+ CREATE TABLE IF NOT EXISTS audit_log (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+@@ -2251,6 +2275,80 @@
+     return bytes(out)
+ 
+ 
++
++def create_whatsapp_campaign(conn, user, payload):
++    """Campanha manual para base: só consentidos, anexo opcional, fila espaçada."""
++    import base64 as _b64
++    message = str(payload.get("message") or "").strip()
++    if not message:
++        raise ApiError(400, "Escreva a mensagem da campanha.")
++    if len(message) > 2000:
++        raise ApiError(400, "Mensagem muito longa (máximo 2000 caracteres).")
++    audience = str(payload.get("audience") or "consentidos")
++    att = payload.get("attachment") or {}
++    filename = str(att.get("filename") or "")[:120]
++    mime = str(att.get("mime") or "")
++    data = str(att.get("data") or "")
++    if data:
++        if mime not in ("image/jpeg","image/png","image/webp","application/pdf"):
++            raise ApiError(400, "Anexo aceito: imagem JPG, PNG, WEBP ou PDF.")
++        try:
++            raw = _b64.b64decode(data, validate=True)
++        except Exception:
++            raise ApiError(400, "Arquivo anexo inválido.")
++        if len(raw) > 5*1024*1024:
++            raise ApiError(400, "Anexo maior que 5 MB.")
++    else:
++        filename = mime = ""
++    if audience == "selecionados":
++        ids = []
++        for value in payload.get("patient_ids") or []:
++            try: ids.append(int(value))
++            except Exception: pass
++        if not ids:
++            raise ApiError(400, "Selecione ao menos um cliente.")
++        marks = ",".join("?"*len(ids))
++        rows = conn.execute(f"SELECT * FROM patients WHERE id IN ({marks}) ORDER BY name", ids).fetchall()
++    else:
++        audience = "consentidos"
++        rows = conn.execute("SELECT * FROM patients WHERE consent_whatsapp=1 AND phone!='' ORDER BY name").fetchall()
++    ts = now_iso()
++    cur = conn.execute(
++        "INSERT INTO whatsapp_campaigns (title,message,attachment_filename,attachment_mime,audience,total_selected,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)",
++        (str(payload.get("title") or "Campanha WhatsApp")[:120], message, filename, mime, audience, len(rows), user["id"] if user else None, ts))
++    campaign_id = cur.lastrowid
++    queued = skipped = 0
++    seen = set()
++    for index, patient in enumerate(rows):
++        phone = normalize_phone_br(patient["phone"] or "")
++        reason = ""
++        if not patient["consent_whatsapp"]:
++            reason = "Sem consentimento de WhatsApp"
++        elif not phone or len(phone) < 12:
++            reason = "Telefone inválido"
++        elif phone in seen:
++            reason = "Telefone duplicado na base"
++        if reason:
++            skipped += 1
++            conn.execute("INSERT INTO whatsapp_campaign_recipients (campaign_id,patient_id,name,phone,status,reason,created_at) VALUES (?,?,?,?,?,?,?)",
++                         (campaign_id, patient["id"], patient["name"], phone, "ignorado", reason, ts))
++            continue
++        seen.add(phone)
++        first = (patient["name"] or "").strip().split(" ")[0]
++        body = message.replace("{nome}", first).replace("{nome_completo}", patient["name"] or "")
++        scheduled = (now_dt() + timedelta(seconds=queued*20)).isoformat(timespec="seconds")
++        queue_id = enqueue_message(conn, patient_id=patient["id"], channel="whatsapp", recipient=phone,
++            template_key="campanha_whatsapp", body=body, scheduled_at=scheduled,
++            dedupe_key=f"campanha:{campaign_id}:{patient['id']}",
++            attachment_filename=filename, attachment_mime=mime, attachment_data=data)
++        queued += 1
++        conn.execute("INSERT INTO whatsapp_campaign_recipients (campaign_id,patient_id,name,phone,status,reason,queue_id,created_at) VALUES (?,?,?,?,?,?,?,?)",
++                     (campaign_id, patient["id"], patient["name"], phone, "na_fila", "", queue_id, ts))
++    conn.execute("UPDATE whatsapp_campaigns SET total_queued=?,total_skipped=? WHERE id=?", (queued, skipped, campaign_id))
++    audit(conn, user["id"] if user else None, "campanha_whatsapp_criada", "whatsapp_campaigns", campaign_id,
++          {"audience": audience, "queued": queued, "skipped": skipped, "attachment": filename})
++    return {"campaign_id": campaign_id, "selected": len(rows), "queued": queued, "skipped": skipped}
++
+ def quote_whatsapp_body(conn, quote):
+     patient = conn.execute("SELECT name FROM patients WHERE id=?",
+                            (quote["patient_id"],)).fetchone()
+@@ -4217,6 +4315,15 @@
+                                   "next_session": nxt if nxt <= row["sessions_total"] else None,
+                                   "label": f"{row['package_name']} ({row['sessions_used']} de {row['sessions_total']} realizadas)"})
+                 return self.send_json(200, {"items": items})
++            if path == "/api/campaigns/whatsapp" and self.command == "POST":
++                if not can_access(user, "POST", "automations"):
++                    raise ApiError(403, "Sem permissão para esta ação.")
++                result = create_whatsapp_campaign(conn, user, self.read_json())
++                conn.commit()
++                return self.send_json(201, result)
++            if path == "/api/campaigns/whatsapp" and self.command == "GET":
++                rows = [dict(r) for r in conn.execute("SELECT * FROM whatsapp_campaigns ORDER BY id DESC LIMIT 20").fetchall()]
++                return self.send_json(200, {"items": rows})
+             if path == "/api/package-sales" and self.command == "POST":
+                 return self.package_sale(conn, user)
+             if path == "/api/quotes" and self.command == "POST":
+Binary files base/data/agenda.db and work/data/agenda.db differ
+diff -ruN '--exclude=__pycache__' base/static/app.js work/static/app.js
+--- a/static/app.js	2026-12-30 20:16:57.034565433 +0000
++++ b/static/app.js	2026-12-30 20:17:18.927293877 +0000
+@@ -2285,6 +2285,67 @@
+     "</form></div>";
+ 
+   $("#automations-form", box).addEventListener("submit", saveAutomations);
++  renderCampaignCard(box);
++}
++
++async function renderCampaignCard(box) {
++  const card = document.createElement("div");
++  card.className = "card"; card.style.marginTop = "18px";
++  card.innerHTML = "<h3>Campanha no WhatsApp para a base</h3>" +
++    "<p class=\"muted\">Anexe uma imagem ou PDF, escreva a mensagem e escolha quem recebe. Só entra quem autorizou WhatsApp. Use {nome} para personalizar. Os envios saem espaçados na fila.</p>" +
++    "<form id=\"campaign-form\"><div class=\"form-grid\">" +
++    "<label class=\"field field-full\"><span>Mensagem</span><textarea name=\"message\" rows=\"4\" required placeholder=\"Olá, {nome}! Temos uma novidade para você...\"></textarea></label>" +
++    "<label class=\"field\"><span>Imagem ou PDF (opcional, até 5 MB)</span><input type=\"file\" name=\"attachment\" accept=\"image/jpeg,image/png,image/webp,application/pdf\"></label>" +
++    "<label class=\"field\"><span>Enviar para</span><select name=\"audience\"><option value=\"consentidos\">Todos que autorizaram WhatsApp</option><option value=\"selecionados\">Clientes selecionados abaixo</option></select></label>" +
++    "</div><div id=\"campaign-patients\" style=\"max-height:220px;overflow:auto;margin:12px 0\"></div>" +
++    "<p class=\"form-error\" id=\"campaign-error\" role=\"alert\" hidden></p>" +
++    "<div style=\"display:flex;justify-content:flex-end\"><button class=\"btn btn-primary\" type=\"submit\">Enviar campanha</button></div></form>" +
++    "<div id=\"campaign-history\" style=\"margin-top:14px\"></div>";
++  box.appendChild(card);
++  try {
++    const data = await api("/api/patients?limit=500");
++    const items = data.items || data.patients || data || [];
++    $("#campaign-patients", card).innerHTML = items.map((pt) =>
++      "<label style=\"display:flex;gap:8px;align-items:center;padding:4px 0\"><input type=\"checkbox\" name=\"patient\" value=\"" + esc(pt.id) + "\"> " +
++      esc(pt.name || "") + " <small class=\"muted\">" + esc(pt.phone || "") +
++      (pt.consent_whatsapp ? "" : " · sem autorização, será ignorado") + "</small></label>").join("") || "<p class=\"muted\">Nenhum cliente na base.</p>";
++  } catch (e) { $("#campaign-patients", card).innerHTML = "<p class=\"muted\">Não foi possível carregar os clientes.</p>"; }
++  loadCampaignHistory(card);
++  $("#campaign-form", card).addEventListener("submit", async (event) => {
++    event.preventDefault();
++    const form = event.target, btn = form.querySelector("button[type=submit]"), err = $("#campaign-error", card);
++    err.hidden = true;
++    const audience = form.elements.audience.value;
++    const ids = $$("input[name=patient]:checked", card).map((i) => Number(i.value));
++    if (audience === "selecionados" && !ids.length) { err.textContent = "Selecione ao menos um cliente."; err.hidden = false; return; }
++    if (!confirm(audience === "consentidos" ? "Enviar para todos os clientes que autorizaram WhatsApp?" : "Enviar para " + ids.length + " cliente(s) selecionado(s)?")) return;
++    btn.disabled = true; btn.textContent = "Enfileirando...";
++    try {
++      let attachment = null;
++      const file = form.elements.attachment.files[0];
++      if (file) {
++        if (file.size > 5*1024*1024) throw new Error("Anexo maior que 5 MB.");
++        const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
++        attachment = { filename: file.name, mime: file.type, data: String(dataUrl).split(",")[1] };
++      }
++      const result = await api("/api/campaigns/whatsapp", { method: "POST", body: {
++        message: form.elements.message.value, audience: audience, patient_ids: ids, attachment: attachment } });
++      toast("Campanha na fila", result.queued + " envio(s) enfileirado(s), " + result.skipped + " ignorado(s) sem autorização ou telefone válido.");
++      form.reset(); loadQueue(); loadCampaignHistory(card);
++    } catch (e) { err.textContent = e.message; err.hidden = false; }
++    btn.disabled = false; btn.textContent = "Enviar campanha";
++  });
++}
++
++async function loadCampaignHistory(card) {
++  try {
++    const data = await api("/api/campaigns/whatsapp");
++    const items = data.items || [];
++    $("#campaign-history", card).innerHTML = items.length ?
++      "<h4>Últimas campanhas</h4>" + items.map((c) =>
++        "<p class=\"muted\">" + esc(fmtDateTime(c.created_at)) + " · " + esc(c.attachment_filename || "sem anexo") +
++        " · " + c.total_queued + " na fila · " + c.total_skipped + " ignorados<br>" + esc(String(c.message).slice(0,120)) + "</p>").join("") : "";
++  } catch (e) {}
+ }
+ 
+ function toggleRowHTML(name, title, sub, enabled) {
+diff -ruN '--exclude=__pycache__' base/tests/test_app.py work/tests/test_app.py
+--- a/tests/test_app.py	2026-12-30 20:16:57.034768828 +0000
++++ b/tests/test_app.py	2026-12-30 20:17:46.102270252 +0000
+@@ -1118,3 +1118,34 @@
+                        "values.catalog_item", "result.warning",
+                        "Pacote do catálogo:/i"):
+             self.assertIn(marker, js)
++
++    def test_37_campanha_whatsapp_base_anexo_consentimento(self):
++        import base64 as _b64
++        self.login()
++        _, p1, _ = self.request("POST", "/api/patients", {
++            "name": "Maria Campanha Teste", "phone": "11987654331", "consent_whatsapp": True})
++        _, p2, _ = self.request("POST", "/api/patients", {
++            "name": "Joao Sem Consentimento", "phone": "11987654332"})
++        img = _b64.b64encode(b"\xff\xd8\xff\xe0fake-jpeg").decode()
++        status, data, _ = self.request("POST", "/api/campaigns/whatsapp", {
++            "message": "Olá, {nome}! Novidade da clínica.",
++            "audience": "selecionados",
++            "patient_ids": [p1["item"]["id"], p2["item"]["id"]],
++            "attachment": {"filename": "arte.jpg", "mime": "image/jpeg", "data": img}})
++        self.assertEqual(status, 201, data)
++        self.assertEqual(data["queued"], 1)
++        self.assertEqual(data["skipped"], 1)
++        conn = agenda.connect(self.db_path)
++        row = conn.execute("SELECT * FROM message_queue WHERE template_key='campanha_whatsapp' ORDER BY id DESC").fetchone()
++        self.assertIn("Maria", row["body"])
++        self.assertEqual(row["attachment_filename"], "arte.jpg")
++        self.assertEqual(row["attachment_mime"], "image/jpeg")
++        recips = conn.execute("SELECT status,reason FROM whatsapp_campaign_recipients WHERE campaign_id=? ORDER BY id", (data["campaign_id"],)).fetchall()
++        self.assertEqual(sorted(r["status"] for r in recips), ["ignorado", "na_fila"])
++        self.assertIn("consentimento", [r["reason"] for r in recips if r["status"]=="ignorado"][0])
++        status, hist, _ = self.request("GET", "/api/campaigns/whatsapp")
++        self.assertEqual(status, 200)
++        self.assertTrue(hist["items"])
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        for marker in ("Campanha no WhatsApp para a base", "campaign-form", "/api/campaigns/whatsapp"):
++            self.assertIn(marker, js)
+diff -ruN '--exclude=__pycache__' base/whatsapp-service/src/send.js work/whatsapp-service/src/send.js
+--- a/whatsapp-service/src/send.js	2026-12-30 20:16:57.035089579 +0000
++++ b/whatsapp-service/src/send.js	2026-12-30 20:17:10.480947452 +0000
+@@ -59,7 +59,9 @@
+     if (!buffer.length || buffer.length > 16 * 1024 * 1024) {
+       throw new SendError(400, 'invalid_document', 'Documento inválido ou maior que 16 MB.', 'validate');
+     }
+-    doc = { document: buffer,
++    doc = String(document.mimetype||'').startsWith('image/')
++      ? { image: buffer, caption: message }
++      : { document: buffer,
+             mimetype: String(document.mimetype || 'application/pdf').slice(0, 80),
+             fileName: String(document.fileName || 'documento.pdf').replace(/[^\w.\- ]/g, '_').slice(0, 120),
+             caption: text || undefined };
