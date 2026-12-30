@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     images: [
       {
         url: "https://www.codechaintechnology.tech/previa/aline-melo-saude-capilar/og-image",
-        alt: "Aline Melo, terapeuta capilar em Praia Grande",
+        alt: "Aline Melo, Terapeuta Capilar em Praia Grande",
         type: "image/jpeg",
         width: 720,
         height: 943,
@@ -48,7 +48,7 @@ export default function AlineMeloSaudeCapilarPreviewPage() {
       }}
     >
       <iframe
-        src="/previa/aline-melo-saude-capilar/index.html?v=20261229-fotos-altas"
+        src="/previa/aline-melo-saude-capilar/index.html?v=20261229-auditoria-textos"
         title="Aline Melo Saúde Capilar e Bem-Estar"
         loading="eager"
         referrerPolicy="strict-origin-when-cross-origin"
