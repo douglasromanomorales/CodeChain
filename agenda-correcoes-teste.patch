@@ -591,30 +591,10 @@
  
 --- a/static/index.html
 +++ b/static/index.html
-@@ -155,6 +155,30 @@
+@@ -155,6 +155,10 @@
            <span>Mês</span>
            <input type="month" id="financial-month">
          </label>
-+        <label class="field field-grow">
-+          <span>Buscar lançamento</span>
-+          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
-+        </label>
-+        <label class="field field-grow">
-+          <span>Buscar lançamento</span>
-+          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
-+        </label>
-+        <label class="field field-grow">
-+          <span>Buscar lançamento</span>
-+          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
-+        </label>
-+        <label class="field field-grow">
-+          <span>Buscar lançamento</span>
-+          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
-+        </label>
-+        <label class="field field-grow">
-+          <span>Buscar lançamento</span>
-+          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
-+        </label>
 +        <label class="field field-grow">
 +          <span>Buscar lançamento</span>
 +          <input type="search" id="financial-search" placeholder="Descrição, paciente ou categoria">
@@ -735,4 +715,4 @@
 +                       "sessionInput.disabled", "responseButton.disabled",
 +                       "entityLabels", "America/Sao_Paulo", "somente leitura"):
 +            self.assertIn(marker, js + html)
-+        self.assertIn("financial-search", html)
++        self.assertEqual(html.count('id="financial-search"'), 1)
