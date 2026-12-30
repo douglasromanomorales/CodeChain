@@ -1,0 +1,264 @@
+diff -ruN '--exclude=__pycache__' base/app.py work/app.py
+--- a/app.py	2026-12-30 02:20:54.410161945 +0000
++++ b/app.py	2026-12-30 03:56:37.051938509 +0000
+@@ -5002,6 +5002,12 @@
+             _apply_catalog_package(conn, payload, cleaned, before=before)
+             check_references(conn, entity_key, cleaned)
+             _prepare_appointment_session(conn, cleaned, before=before, appointment_id=item_id)
++            # Kanban: confirmar registra o momento; voltar a pendente limpa.
++            if cleaned.get("status") == "confirmado" and before["status"] != "confirmado":
++                cleaned["patient_confirmed_at"] = now_iso()
++            elif cleaned.get("status") == "agendado" and before["status"] == "confirmado":
++                cleaned["patient_confirmed_at"] = None
++                cleaned["patient_response"] = ""
+         if entity_key == "users":
+             if payload.get("password"):
+                 try:
+@@ -5036,7 +5042,7 @@
+                 elif ("starts_at" in cleaned and cleaned["starts_at"] != before["starts_at"]
+                         and new_status not in ("cancelado", "concluido", "faltou")):
+                     offer_waitlist_for_slot(conn, dict(before))
+-            elif (before["status"] == "cancelado"
++            elif (before["status"] in ("cancelado", "concluido", "faltou")
+                   or ("starts_at" in cleaned
+                       and cleaned["starts_at"] != before["starts_at"])
+                   or ("patient_id" in cleaned
+diff -ruN '--exclude=__pycache__' base/static/app.js work/static/app.js
+--- a/static/app.js	2026-12-30 02:21:11.024093044 +0000
++++ b/static/app.js	2026-12-30 03:56:07.675431644 +0000
+@@ -9,6 +9,8 @@
+   me: null,
+   view: "overview",
+   agendaDate: todayISO(),
++  agendaView: "kanban",
++  agendaProfessional: "",
+   cache: {
+     patients: [],
+     services: [],
+@@ -748,6 +750,71 @@
+   });
+ }
+ 
++
++const KANBAN_COLUMNS = [
++  ["agendado", "Pendente"], ["confirmado", "Confirmado"], ["concluido", "Concluído"],
++  ["cancelado", "Cancelado"], ["faltou", "Faltou"]
++];
++function kanbanCardHTML(item) {
++  const patient = nameOf(state.cache.patients, item.patient_id, pick(item, ["patient_name"]));
++  const service = nameOf(state.cache.services, item.service_id, pick(item, ["service_name"]));
++  const professional = nameOf(state.cache.professionals, item.professional_id, pick(item, ["professional_name"]));
++  const session = item.session_label || (item.session_number && item.package_sessions_total
++    ? "Sessão " + item.session_number + " de " + item.package_sessions_total : "");
++  const options = KANBAN_COLUMNS.map(([value,label]) =>
++    '<option value="' + value + '"' + (item.status === value ? " selected" : "") + '>' + label + '</option>').join("");
++  return '<article class="kanban-card" draggable="true" data-kanban-card="' + esc(item.id) + '">' +
++    '<strong>' + esc(appointmentTime(item) || "Sem hora") + ' · ' + esc(patient || "Paciente") + '</strong>' +
++    ([service, professional].filter(Boolean).length ? '<p>' + esc([service, professional].filter(Boolean).join(" · ")) + '</p>' : "") +
++    (item.package_name || session ? '<p><strong>' + esc([item.package_name, session].filter(Boolean).join(" · ")) + '</strong></p>' : "") +
++    '<label class="kanban-move"><span>Mover para</span><select data-kanban-status="' + esc(item.id) + '">' + options + '</select></label>' +
++    '<button class="btn btn-ghost btn-sm" data-appt-edit="' + esc(item.id) + '">Editar</button></article>';
++}
++async function moveAppointmentStatus(id, status) {
++  const item = state.cache.appointments.find((a) => String(a.id) === String(id));
++  if (!item || item.status === status) return;
++  const warnings = {
++    concluido: "Marcar como concluído consome a sessão do pacote vinculado, se houver.",
++    cancelado: "Cancelar devolve a sessão, para os lembretes e pode chamar a lista de espera.",
++    faltou: "Marcar falta para os lembretes e não consome a sessão do pacote."
++  };
++  if (warnings[status] && !(await confirmAction("Mover agendamento", warnings[status], "Confirmar", status === "cancelado"))) {
++    loadAgenda(); return;
++  }
++  try {
++    await api("/api/appointments/" + id, { method: "PUT", body: { status: status } });
++    toast("Agendamento movido", "Status atualizado para " + statusLabel(status) + ".");
++  } catch (error) { toast("Não foi possível mover", error.message, true); }
++  loadAgenda();
++}
++function kanbanHTML(items) {
++  return '<div class="kanban-board">' + KANBAN_COLUMNS.map(([status,label]) => {
++    const cards = items.filter((item) => (item.status || "agendado") === status);
++    return '<section class="kanban-column" data-kanban-column="' + status + '">' +
++      '<header><h3>' + label + '</h3><span>' + cards.length + '</span></header>' +
++      '<div class="kanban-cards">' + (cards.length ? cards.map(kanbanCardHTML).join("") :
++        '<p class="kanban-empty">Nenhum agendamento</p>') + '</div></section>';
++  }).join("") + '</div>';
++}
++function bindKanban(root) {
++  $$("[data-kanban-card]", root).forEach((card) => {
++    card.addEventListener("dragstart", (event) => {
++      event.dataTransfer.setData("text/plain", card.dataset.kanbanCard);
++      event.dataTransfer.effectAllowed = "move";
++    });
++  });
++  $$("[data-kanban-column]", root).forEach((column) => {
++    column.addEventListener("dragover", (event) => { event.preventDefault(); column.classList.add("kanban-over"); });
++    column.addEventListener("dragleave", () => column.classList.remove("kanban-over"));
++    column.addEventListener("drop", (event) => {
++      event.preventDefault(); column.classList.remove("kanban-over");
++      moveAppointmentStatus(event.dataTransfer.getData("text/plain"), column.dataset.kanbanColumn);
++    });
++  });
++  $$("[data-kanban-status]", root).forEach((select) =>
++    select.addEventListener("change", () => moveAppointmentStatus(select.dataset.kanbanStatus, select.value)));
++}
++
+ async function loadAgenda() {
+   const box = $("#agenda-content");
+   $("#agenda-date").value = state.agendaDate;
+@@ -762,7 +829,18 @@
+       items = items.filter((item) => appointmentDate(item) === state.agendaDate);
+     }
+     items.sort((a, b) => appointmentTime(a).localeCompare(appointmentTime(b)));
++    const profSelect = $("#agenda-professional");
++    if (profSelect) {
++      profSelect.innerHTML = '<option value="">Todos</option>' + state.cache.professionals.map((p) =>
++        '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join("");
++      profSelect.value = state.agendaProfessional;
++    }
++    if (state.agendaProfessional) items = items.filter((item) =>
++      String(item.professional_id || "") === String(state.agendaProfessional));
+     state.cache.appointments = items;
++    const listBtn = $("#agenda-view-list"), kanbanBtn = $("#agenda-view-kanban");
++    if (listBtn) listBtn.classList.toggle("btn-primary", state.agendaView === "list");
++    if (kanbanBtn) kanbanBtn.classList.toggle("btn-primary", state.agendaView === "kanban");
+     let blocks = [];
+     try {
+       blocks = unwrapList(await api("/api/schedule-blocks?limit=200")).filter((block) =>
+@@ -784,11 +862,14 @@
+         '<button class="btn btn-primary" data-action="new-appointment">Novo agendamento</button>'
+       );
+     } else {
+-      box.innerHTML = blocksHTML + '<div class="appt-list">' + items.map(appointmentCardHTML).join("") + "</div>";
++      box.innerHTML = blocksHTML + (state.agendaView === "kanban"
++        ? kanbanHTML(items)
++        : '<div class="appt-list">' + items.map(appointmentCardHTML).join("") + "</div>");
+     }
+     bindQuickActions(box);
+     bindAppointmentButtons(box);
+     bindBlockButtons(box);
++    bindKanban(box);
+   } catch (error) {
+     box.innerHTML = errorHTML(error);
+   }
+@@ -2977,6 +3058,11 @@
+     state.agendaDate = todayISO();
+     loadAgenda();
+   });
++  $("#agenda-view-list").addEventListener("click", () => { state.agendaView = "list"; loadAgenda(); });
++  $("#agenda-view-kanban").addEventListener("click", () => { state.agendaView = "kanban"; loadAgenda(); });
++  $("#agenda-professional").addEventListener("change", (event) => {
++    state.agendaProfessional = event.target.value; loadAgenda();
++  });
+   $("#agenda-date").addEventListener("change", (event) => {
+     if (event.target.value) {
+       state.agendaDate = event.target.value;
+diff -ruN '--exclude=__pycache__' base/static/index.html work/static/index.html
+--- a/static/index.html	2026-12-30 02:20:42.615413653 +0000
++++ b/static/index.html	2026-12-30 03:56:01.627510641 +0000
+@@ -118,6 +118,14 @@
+           <span>Data</span>
+           <input type="date" id="agenda-date">
+         </label>
++        <label class="field field-inline">
++          <span>Profissional</span>
++          <select id="agenda-professional"><option value="">Todos</option></select>
++        </label>
++        <div class="toolbar-group" role="group" aria-label="Visualização da agenda">
++          <button class="btn btn-outline" id="agenda-view-list">Lista</button>
++          <button class="btn btn-outline" id="agenda-view-kanban">Kanban</button>
++        </div>
+         <button class="btn btn-primary" data-action="new-appointment">Novo agendamento</button>
+       </div>
+       <h2 class="section-title" id="agenda-day-title"></h2>
+diff -ruN '--exclude=__pycache__' base/static/styles.css work/static/styles.css
+--- a/static/styles.css	2026-12-30 02:20:42.615273824 +0000
++++ b/static/styles.css	2026-12-30 03:56:07.678448001 +0000
+@@ -296,6 +296,19 @@
+ .appt-actions { display: flex; flex-direction: column; gap: 6px; justify-content: center; flex: none; }
+ .appt-cancelled { opacity: 0.62; }
+ .appt-cancelled h3 { text-decoration: line-through; }
++.kanban-board { display:grid; grid-template-columns:repeat(5,minmax(210px,1fr)); gap:12px; overflow-x:auto; padding-bottom:8px; align-items:start; }
++.kanban-column { background:#eef3f8; border:1px solid var(--border); border-radius:var(--radius); min-height:180px; padding:10px; }
++.kanban-column header { display:flex; justify-content:space-between; align-items:center; padding:2px 4px 10px; }
++.kanban-column h3 { font-size:15px; margin:0; }
++.kanban-column header span { background:var(--surface); border-radius:999px; padding:1px 8px; font-weight:700; }
++.kanban-over { outline:2px dashed var(--teal-500); outline-offset:-4px; }
++.kanban-cards { display:flex; flex-direction:column; gap:9px; }
++.kanban-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:11px; box-shadow:var(--shadow); cursor:grab; }
++.kanban-card:active { cursor:grabbing; }
++.kanban-card p { color:var(--muted); font-size:13px; margin:5px 0 0; }
++.kanban-move { display:block; margin-top:9px; font-size:12px; color:var(--muted); }
++.kanban-move select { width:100%; margin-top:3px; min-height:38px; }
++.kanban-empty { color:var(--muted); font-size:13px; text-align:center; padding:18px 4px; }
+ 
+ /* Ficha do paciente */
+ .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; }
+diff -ruN '--exclude=__pycache__' base/tests/test_app.py work/tests/test_app.py
+--- a/tests/test_app.py	2026-12-30 02:21:42.623835044 +0000
++++ b/tests/test_app.py	2026-12-30 03:57:13.322170663 +0000
+@@ -941,3 +941,63 @@
+             conn.commit()
+         finally:
+             conn.close()
++
++    def test_34_kanban_status_sessao_confirmacao_e_filtros(self):
++        self.login()
++        _, patient, _ = self.request("POST", "/api/patients", {"name": "Paciente Kanban Teste", "phone": "5511999990001", "consent_whatsapp": True})
++        patient_id = patient["item"]["id"]
++        _, package, _ = self.request("POST", "/api/packages", {
++            "name": "Pacote Kanban Teste", "sessions_total": 6})
++        _, owned, _ = self.request("POST", "/api/patient-packages", {
++            "patient_id": patient_id, "package_id": package["item"]["id"],
++            "sessions_total": 6})
++        owned_id = owned["item"]["id"]
++        starts = (agenda.now_dt() + timedelta(days=4)).replace(
++            hour=11, minute=0, second=0, microsecond=0)
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "patient_package_id": owned_id,
++            "starts_at": starts.isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        appt_id = data["item"]["id"]
++        # Pendente -> confirmado registra confirmacao; volta limpa.
++        _, moved, _ = self.request("PUT", f"/api/appointments/{appt_id}",
++                                   {"status": "confirmado"})
++        self.assertEqual(moved["item"]["status"], "confirmed")
++        self.assertTrue(moved["item"]["patient_confirmed_at"])
++        _, moved, _ = self.request("PUT", f"/api/appointments/{appt_id}",
++                                   {"status": "agendado"})
++        self.assertFalse(moved["item"]["patient_confirmed_at"])
++        # Concluido consome sessao uma vez; faltou devolve.
++        self.request("PUT", f"/api/appointments/{appt_id}", {"status": "concluido"})
++        _, check, _ = self.request("GET", f"/api/patient-packages/{owned_id}")
++        self.assertEqual(check["item"]["sessions_used"], 1)
++        self.request("PUT", f"/api/appointments/{appt_id}", {"status": "faltou"})
++        _, check, _ = self.request("GET", f"/api/patient-packages/{owned_id}")
++        self.assertEqual(check["item"]["sessions_used"], 0)
++        # Voltar a pendente recria lembretes; cancelar cancela os pendentes.
++        self.request("PUT", f"/api/appointments/{appt_id}", {"status": "agendado"})
++        conn = agenda.connect(self.db_path)
++        try:
++            pending = conn.execute(
++                "SELECT COUNT(*) c FROM message_queue WHERE appointment_id=? "
++                "AND status='pendente'", (appt_id,)).fetchone()["c"]
++        finally:
++            conn.close()
++        self.assertGreater(pending, 0)
++        self.request("PUT", f"/api/appointments/{appt_id}", {"status": "cancelado"})
++        conn = agenda.connect(self.db_path)
++        try:
++            pending = conn.execute(
++                "SELECT COUNT(*) c FROM message_queue WHERE appointment_id=? "
++                "AND status='pendente'", (appt_id,)).fetchone()["c"]
++        finally:
++            conn.close()
++        self.assertEqual(pending, 0)
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        html = (Path(__file__).parents[1] / "static" / "index.html").read_text(encoding="utf-8")
++        for label in ('"Pendente"', '"Confirmado"', '"Concluído"', '"Cancelado"', '"Faltou"'):
++            self.assertIn(label, js)
++        self.assertIn("data-kanban-column", js)
++        self.assertIn("dragstart", js)
++        self.assertIn("agenda-professional", html)
++        self.assertIn("agenda-view-kanban", html)
