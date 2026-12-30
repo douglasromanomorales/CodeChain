@@ -1,0 +1,67 @@
+diff -ruN base/static/app.js work/static/app.js
+--- base/static/app.js	2026-12-30 04:17:39.367059555 +0000
++++ work/static/app.js	2026-12-30 04:17:45.896934543 +0000
+@@ -755,6 +755,19 @@
+   ["agendado", "Pendente"], ["confirmado", "Confirmado"], ["concluido", "Concluído"],
+   ["cancelado", "Cancelado"], ["faltou", "Faltou"]
+ ];
++// A API serializa status em inglês (scheduled/confirmed/...); o banco e as
++// colunas usam português. Normalizar aqui, senão nenhum card casa e zera tudo.
++const KANBAN_STATUS_ALIASES = {
++  scheduled: "agendado", pending: "agendado", agendado: "agendado", pendente: "agendado",
++  confirmed: "confirmado", confirmado: "confirmado",
++  completed: "concluido", done: "concluido", concluido: "concluido",
++  cancelled: "cancelado", canceled: "cancelado", cancelado: "cancelado",
++  no_show: "faltou", faltou: "faltou"
++};
++function kanbanStatus(item) {
++  const raw = String((item && (item.status_label || item.status)) || "").toLowerCase();
++  return KANBAN_STATUS_ALIASES[raw] || "agendado";
++}
+ function kanbanCardHTML(item) {
+   const patient = nameOf(state.cache.patients, item.patient_id, pick(item, ["patient_name"]));
+   const service = nameOf(state.cache.services, item.service_id, pick(item, ["service_name"]));
+@@ -762,7 +775,7 @@
+   const session = item.session_label || (item.session_number && item.package_sessions_total
+     ? "Sessão " + item.session_number + " de " + item.package_sessions_total : "");
+   const options = KANBAN_COLUMNS.map(([value,label]) =>
+-    '<option value="' + value + '"' + (item.status === value ? " selected" : "") + '>' + label + '</option>').join("");
++    '<option value="' + value + '"' + (kanbanStatus(item) === value ? " selected" : "") + '>' + label + '</option>').join("");
+   return '<article class="kanban-card" draggable="true" data-kanban-card="' + esc(item.id) + '">' +
+     '<strong>' + esc(appointmentTime(item) || "Sem hora") + ' · ' + esc(patient || "Paciente") + '</strong>' +
+     ([service, professional].filter(Boolean).length ? '<p>' + esc([service, professional].filter(Boolean).join(" · ")) + '</p>' : "") +
+@@ -772,7 +785,7 @@
+ }
+ async function moveAppointmentStatus(id, status) {
+   const item = state.cache.appointments.find((a) => String(a.id) === String(id));
+-  if (!item || item.status === status) return;
++  if (!item || kanbanStatus(item) === status) return;
+   const warnings = {
+     concluido: "Marcar como concluído consome a sessão do pacote vinculado, se houver.",
+     cancelado: "Cancelar devolve a sessão, para os lembretes e pode chamar a lista de espera.",
+@@ -789,7 +802,7 @@
+ }
+ function kanbanHTML(items) {
+   return '<div class="kanban-board">' + KANBAN_COLUMNS.map(([status,label]) => {
+-    const cards = items.filter((item) => (item.status || "agendado") === status);
++    const cards = items.filter((item) => kanbanStatus(item) === status);
+     return '<section class="kanban-column" data-kanban-column="' + status + '">' +
+       '<header><h3>' + label + '</h3><span>' + cards.length + '</span></header>' +
+       '<div class="kanban-cards">' + (cards.length ? cards.map(kanbanCardHTML).join("") :
+diff -ruN base/tests/test_app.py work/tests/test_app.py
+--- base/tests/test_app.py	2026-12-30 04:17:39.370460299 +0000
++++ work/tests/test_app.py	2026-12-30 04:17:48.308934536 +0000
+@@ -999,5 +999,13 @@
+             self.assertIn(label, js)
+         self.assertIn("data-kanban-column", js)
+         self.assertIn("dragstart", js)
++        # Regressao: API devolve status em ingles; Kanban normaliza p/ PT,
++        # senao cards nao casam com as colunas e contadores ficam zerados.
++        for alias in ('scheduled: "agendado"', 'confirmed: "confirmado"',
++                      'completed: "concluido"', 'cancelled: "cancelado"',
++                      'no_show: "faltou"', "function kanbanStatus(item)",
++                      "kanbanStatus(item) === status"):
++            self.assertIn(alias, js)
++        self.assertNotIn('(item.status || "agendado") === status', js)
+         self.assertIn("agenda-professional", html)
+         self.assertIn("agenda-view-kanban", html)
