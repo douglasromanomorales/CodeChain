@@ -1,0 +1,85 @@
+diff --git a/static/app.js b/static/app.js
+--- a/static/app.js
++++ b/static/app.js
+@@ -2299,6 +2299,7 @@
+     "<label class=\"field\"><span>Enviar para</span><select name=\"audience\"><option value=\"consentidos\">Todos que autorizaram WhatsApp</option><option value=\"selecionados\">Clientes selecionados abaixo</option></select></label>" +
+     "</div><div id=\"campaign-patients\" style=\"max-height:220px;overflow:auto;margin:12px 0\"></div>" +
+     "<p class=\"form-error\" id=\"campaign-error\" role=\"alert\" hidden></p>" +
++    "<div id=\"campaign-confirm\" hidden style=\"border:1px solid var(--border,#d8dee9);border-radius:12px;padding:14px;margin:12px 0\"></div>" +
+     "<div style=\"display:flex;justify-content:flex-end\"><button class=\"btn btn-primary\" type=\"submit\">Enviar campanha</button></div></form>" +
+     "<div id=\"campaign-history\" style=\"margin-top:14px\"></div>";
+   box.appendChild(card);
+@@ -2311,6 +2312,12 @@
+       (pt.consent_whatsapp ? "" : " · sem autorização, será ignorado") + "</small></label>").join("") || "<p class=\"muted\">Nenhum cliente na base.</p>";
+   } catch (e) { $("#campaign-patients", card).innerHTML = "<p class=\"muted\">Não foi possível carregar os clientes.</p>"; }
+   loadCampaignHistory(card);
++  let campaignConfirmed = false;
++  $("#campaign-form", card).addEventListener("input", () => {
++    campaignConfirmed = false;
++    const panel = $("#campaign-confirm", card);
++    if (panel) panel.hidden = true;
++  });
+   $("#campaign-form", card).addEventListener("submit", async (event) => {
+     event.preventDefault();
+     const form = event.target, btn = form.querySelector("button[type=submit]"), err = $("#campaign-error", card);
+@@ -2318,7 +2325,30 @@
+     const audience = form.elements.audience.value;
+     const ids = $$("input[name=patient]:checked", card).map((i) => Number(i.value));
+     if (audience === "selecionados" && !ids.length) { err.textContent = "Selecione ao menos um cliente."; err.hidden = false; return; }
+-    if (!confirm(audience === "consentidos" ? "Enviar para todos os clientes que autorizaram WhatsApp?" : "Enviar para " + ids.length + " cliente(s) selecionado(s)?")) return;
++    const fileCheck = form.elements.attachment.files[0];
++    if (fileCheck && fileCheck.size > 5*1024*1024) { err.textContent = "Anexo maior que 5 MB."; err.hidden = false; return; }
++    if (!campaignConfirmed) {
++      const panel = $("#campaign-confirm", card);
++      const audienceText = audience === "consentidos"
++        ? "Todos os clientes que autorizaram WhatsApp"
++        : ids.length + " cliente(s) selecionado(s) (sem autorização ou telefone válido serão ignorados)";
++      panel.innerHTML = "<strong>Confirmar envio da campanha?</strong>" +
++        "<p class=\"muted\">Enviar para: " + esc(audienceText) + "<br>Anexo: " +
++        esc(fileCheck ? fileCheck.name : "sem anexo") + "</p>" +
++        "<p>" + esc(form.elements.message.value) + "</p>" +
++        "<div style=\"display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap\">" +
++        "<button type=\"button\" class=\"btn btn-outline\" id=\"campaign-confirm-back\">Voltar e revisar</button>" +
++        "<button type=\"button\" class=\"btn btn-primary\" id=\"campaign-confirm-send\">Confirmar envio</button></div>";
++      panel.hidden = false;
++      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
++      $("#campaign-confirm-back", panel).addEventListener("click", () => { panel.hidden = true; });
++      $("#campaign-confirm-send", panel).addEventListener("click", () => {
++        campaignConfirmed = true;
++        panel.hidden = true;
++        form.requestSubmit();
++      });
++      return;
++    }
+     btn.disabled = true; btn.textContent = "Enfileirando...";
+     try {
+       let attachment = null;
+@@ -2331,8 +2361,9 @@
+       const result = await api("/api/campaigns/whatsapp", { method: "POST", body: {
+         message: form.elements.message.value, audience: audience, patient_ids: ids, attachment: attachment } });
+       toast("Campanha na fila", result.queued + " envio(s) enfileirado(s), " + result.skipped + " ignorado(s) sem autorização ou telefone válido.");
++      campaignConfirmed = false;
+       form.reset(); loadQueue(); loadCampaignHistory(card);
+-    } catch (e) { err.textContent = e.message; err.hidden = false; }
++    } catch (e) { campaignConfirmed = false; err.textContent = e.message; err.hidden = false; }
+     btn.disabled = false; btn.textContent = "Enviar campanha";
+   });
+ }
+diff --git a/tests/test_app.py b/tests/test_app.py
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -1149,3 +1149,14 @@
+         js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
+         for marker in ("Campanha no WhatsApp para a base", "campaign-form", "/api/campaigns/whatsapp"):
+             self.assertIn(marker, js)
++
++    def test_38_campanha_confirmacao_na_pagina_sem_confirm_nativo(self):
++        # A campanha nao usa confirm() nativo do navegador: a confirmacao
++        # acontece na propria pagina, com resumo e botoes de voltar/enviar.
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        self.assertNotRegex(js, r"(?<![A-Za-z])confirm\(")
++        for marker in ("campaign-confirm", "Confirmar envio da campanha?",
++                       "campaign-confirm-send", "campaign-confirm-back",
++                       "Confirmar envio", "Voltar e revisar",
++                       "campaignConfirmed", "form.requestSubmit()"):
++            self.assertIn(marker, js)
