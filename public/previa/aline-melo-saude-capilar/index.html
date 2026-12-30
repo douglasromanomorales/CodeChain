@@ -670,10 +670,9 @@ footer a,.info-bloco a{min-height:48px}
       video.setAttribute('aria-label',btn.getAttribute('aria-label')||'Vídeo');
       box.appendChild(video);
       btn.replaceWith(box);
-      video.play();
+      var pr=video.play(); if(pr&&pr.catch){pr.catch(function(){video.controls=true;});}
       medir('play_video_site',btn.getAttribute('data-reel'));
     });
-  });
   });
   // Barra fixa só no celular, depois da primeira dobra e fora do formulário.
   var sticky=document.getElementById('sticky-cta');
