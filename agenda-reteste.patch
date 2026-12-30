@@ -1,0 +1,160 @@
+diff -ruN '--exclude=__pycache__' base/app.py work/app.py
+--- a/app.py	2026-12-30 13:08:16.518374876 +0000
++++ b/app.py	2026-12-30 13:49:14.312381481 +0000
+@@ -839,6 +839,20 @@
+     return channels
+ 
+ 
++def appointment_consent_warning(conn, appointment_id):
++    """Aviso visível quando confirmação não tem canal autorizado."""
++    appt = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
++    if not appt or appt["status"] in ("cancelado", "concluido", "faltou"):
++        return ""
++    if "reminders_enabled" in appt.keys() and not appt["reminders_enabled"]:
++        return ""
++    patient = conn.execute("SELECT * FROM patients WHERE id=?", (appt["patient_id"],)).fetchone()
++    if not patient or patient_channels(patient):
++        return ""
++    return ("Agendamento salvo, mas a confirmação não será enviada: paciente sem autorização "
++            "de WhatsApp/e-mail ou sem contato autorizado. Autorize no cadastro para enviar.")
++
++
+ def appointment_message(conn, template_key, patient_name, appointment):
+     clinic = clinic_name(conn)
+     when = format_dt_br(appointment["starts_at"])
+@@ -2257,6 +2271,8 @@
+                            (quote["patient_id"],)).fetchone()
+     if not patient or not (patient["phone"] or "").strip():
+         raise ApiError(400, "Paciente sem telefone cadastrado para enviar o orçamento.")
++    if not patient["consent_whatsapp"]:
++        raise ApiError(400, "Orçamento não enviado: paciente não autorizou mensagens no WhatsApp (opt-out). Peça autorização ou envie por outro canal combinado.")
+     pdf = build_quote_pdf(conn, quote)
+     filename = f"orcamento-{quote_code(quote)}.pdf"
+     queue_id = enqueue_message(
+@@ -3852,7 +3868,8 @@
+                                 "Selecione o pacote comprado pelo paciente "
+                                 "para informar o número da sessão.")
+     notes = cleaned.get("notes", before["notes"] if before else "") or ""
+-    if note not in notes:
++    note_prefix = f"Pacote do catálogo: {pkg['name']}"
++    if note_prefix not in notes:
+         cleaned["notes"] = (notes.rstrip() + "\n" + note).strip() if notes.strip() else note
+     duration = pkg["duration_minutes"] or pkg["service_duration"]
+     return int(duration) if duration else None
+@@ -5052,6 +5069,9 @@
+         payload_out = {"item": output_item(conn, entity_key, row)}
+         if entity_key == "appointments":
+             payload_out["queued_messages"] = len(queued)
++            warning = appointment_consent_warning(conn, item_id)
++            if warning:
++                payload_out["warning"] = warning
+         self.send_json(201, payload_out)
+ 
+     def update_item(self, conn, user, entity_key, item_id):
+@@ -5132,7 +5152,12 @@
+         audit(conn, user["id"], "atualizar", cfg["table"], item_id,
+               {"fields": sorted(cleaned)}, self.client_ip())
+         conn.commit()
+-        self.send_json(200, {"item": output_item(conn, entity_key, self.get_row(conn, entity_key, item_id))})
++        payload_out = {"item": output_item(conn, entity_key, self.get_row(conn, entity_key, item_id))}
++        if entity_key == "appointments":
++            warning = appointment_consent_warning(conn, item_id)
++            if warning:
++                payload_out["warning"] = warning
++        self.send_json(200, payload_out)
+ 
+     def delete_item(self, conn, user, entity_key, item_id):
+         cfg = ENTITIES[entity_key]
+diff -ruN '--exclude=__pycache__' base/static/app.js work/static/app.js
+--- a/static/app.js	2026-12-30 13:08:16.509058980 +0000
++++ b/static/app.js	2026-12-30 13:49:05.529231570 +0000
+@@ -733,7 +733,10 @@
+     item.package_sessions_total !== undefined && item.package_sessions_used !== undefined
+       ? item.package_sessions_used + " de " + item.package_sessions_total + " realizadas" : ""]
+     .filter(Boolean).join(" · ");
+-  const notes = pick(item, ["notes", "observation"]);
++  const rawNotes = pick(item, ["notes", "observation"]) || "";
++  const notes = String(rawNotes).split(/\n+/).filter((line) =>
++    !/^Pacote do catálogo:/i.test(line.trim()) &&
++    !/^Sessão não consumida:/i.test(line.trim())).join("\n");
+   return '<article class="appt-card' + (cancelled ? " appt-cancelled" : "") + '">' +
+     '<div class="appt-time"><strong>' + esc(appointmentTime(item) || "Sem hora") + "</strong>" +
+     "<small>" + esc(fmtDate(appointmentDate(item))) + "</small></div>" +
+@@ -1041,7 +1044,7 @@
+     date: appointmentDate(item) || state.agendaDate,
+     time: appointmentTime(item) || "",
+     duration_minutes: pick(item, ["duration_minutes", "duration"]) || 60,
+-    status: pick(item, ["status"]) || "agendado",
++    status: ({scheduled:"agendado",confirmed:"confirmado",completed:"concluido",cancelled:"cancelado",canceled:"cancelado",no_show:"faltou"})[String(pick(item, ["status"]) || "agendado").toLowerCase()] || pick(item, ["status"]) || "agendado",
+     reminders_enabled: item.reminders_enabled === undefined || item.reminders_enabled === null
+       ? true : Boolean(item.reminders_enabled),
+     notes: pick(item, ["notes", "observation"]) || ""
+@@ -1075,11 +1078,11 @@
+       });
+       delete payload.catalog_item;
+       if (existing) {
+-        await api("/api/appointments/" + existing.id, { method: "PUT", body: payload });
+-        toast("Agendamento atualizado", "As alterações foram salvas.");
++        const result = await api("/api/appointments/" + existing.id, { method: "PUT", body: payload });
++        toast("Agendamento atualizado", result.warning || "As alterações foram salvas.", Boolean(result.warning));
+       } else {
+-        await api("/api/appointments", { method: "POST", body: payload });
+-        toast("Consulta agendada", "O agendamento entrou na agenda.");
++        const result = await api("/api/appointments", { method: "POST", body: payload });
++        toast("Consulta agendada", result.warning || "O agendamento entrou na agenda.", Boolean(result.warning));
+         state.agendaDate = data.date || state.agendaDate;
+       }
+       if (state.view === "agenda") loadAgenda();
+@@ -1091,7 +1094,7 @@
+   let catalogServices = state.cache.services.filter((entry) => entry.active !== false);
+   let catalogPackages = [];
+   const renderCatalogOptions = () => {
+-    const selected = catalogSelect.value;
++    const selected = catalogSelect.value || values.catalog_item || "";
+     const serviceOptions = catalogServices.map((entry) =>
+       '<option value="service:' + esc(entry.id) + '">' + esc(entry.name) +
+       (entry.duration_minutes ? " · " + esc(entry.duration_minutes) + " min" : "") + "</option>").join("");
+diff -ruN '--exclude=__pycache__' base/tests/test_app.py work/tests/test_app.py
+--- a/tests/test_app.py	2026-12-30 13:17:33.394888793 +0000
++++ b/tests/test_app.py	2026-12-30 13:49:17.844341127 +0000
+@@ -1081,3 +1081,40 @@
+                        "entityLabels", "America/Sao_Paulo", "somente leitura"):
+             self.assertIn(marker, js + html)
+         self.assertEqual(html.count('id="financial-search"'), 1)
++
++    def test_36_reteste_consentimento_orcamento_pacote_edicao(self):
++        self.login()
++        _, patient, _ = self.request("POST", "/api/patients", {
++            "name": "Paciente Sem Consentimento Teste", "phone": "11987654323"})
++        patient_id = patient["item"]["id"]
++        starts = (agenda.now_dt() + timedelta(days=3)).replace(hour=11, minute=0, second=0, microsecond=0)
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "service_id": self.service_id,
++            "starts_at": starts.isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        self.assertIn("confirmação não será enviada", data.get("warning", ""))
++        self.assertEqual(data["queued_messages"], 0)
++        # Orçamento respeita opt-out e não enfileira.
++        status, quote, _ = self.request("POST", "/api/quotes", {
++            "patient_id": patient_id,
++            "items": [{"description": "Item teste", "quantity": 1, "unit_price": 10}]})
++        self.assertEqual(status, 201, quote)
++        status, data, _ = self.request("POST", f"/api/quotes/{quote['item']['id']}/send-whatsapp", {})
++        self.assertEqual(status, 400, data)
++        self.assertIn("opt-out", data["error"])
++        # Pacote catálogo: nota automática não duplica ao editar/reaplicar.
++        _, service, _ = self.request("POST", "/api/services", {"name": "Servico Pacote Reteste", "duration_minutes": 40})
++        _, package, _ = self.request("POST", "/api/packages", {
++            "name": "Pacote Reteste", "sessions_total": 4, "service_id": service["item"]["id"]})
++        note = "Pacote do catálogo: Pacote Reteste (4 sessões)."
++        status, data, _ = self.request("POST", "/api/appointments", {
++            "patient_id": patient_id, "catalog_package_id": package["item"]["id"],
++            "notes": note, "starts_at": (starts + timedelta(days=1)).isoformat(timespec="seconds")})
++        self.assertEqual(status, 201, data)
++        self.assertEqual(data["item"]["notes"].count("Pacote do catálogo: Pacote Reteste"), 1)
++        # Edição preserva serviço/status (API EN -> formulário PT).
++        js = (Path(__file__).parents[1] / "static" / "app.js").read_text(encoding="utf-8")
++        for marker in ('scheduled:"agendado"', 'confirmed:"confirmado"',
++                       "values.catalog_item", "result.warning",
++                       "Pacote do catálogo:/i"):
++            self.assertIn(marker, js)
